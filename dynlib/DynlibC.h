@@ -24,6 +24,9 @@ extern "C"
 // acts as a sentinel equal to the total number of points (so offsets
 // form a monotonically non-decreasing sequence; the decoder stops at
 // the first NaN or the first non-monotone value).
+// nf is the number of offset slots, which must be the maximum number of
+// lines plus one: upstream writes the sentinel after the offsets of the
+// lines without checking that it fits.
 //
 // Three-type front output (fronts_maxgrad / fronts_maxcurv)
 //   pts: 3 * no * 3 doubles indexed pts[t*no*3 + p*3 + c]

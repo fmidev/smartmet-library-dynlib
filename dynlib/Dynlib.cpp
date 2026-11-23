@@ -151,7 +151,8 @@ std::vector<FrontLine> detectFrontsMaxGrad(const Fmi::Matrix<double>& field,
   auto [nx, ny] = checkAndGetDims(field, peers, names, 4);
 
   const int32_t no = static_cast<int32_t>(options.max_points_per_type);
-  const int32_t nf = static_cast<int32_t>(options.max_lines_per_type);
+  // One extra offset slot: the end of the last line is stored after the offsets of the lines
+  const int32_t nf = static_cast<int32_t>(options.max_lines_per_type) + 1;
 
   std::vector<double> pts(static_cast<std::size_t>(3) * no * 3);
   std::vector<double> off(static_cast<std::size_t>(3) * nf);
@@ -182,7 +183,8 @@ std::vector<FrontLine> detectFrontsMaxCurv(const Fmi::Matrix<double>& field,
   auto [nx, ny] = checkAndGetDims(field, peers, names, 4);
 
   const int32_t no = static_cast<int32_t>(options.max_points_per_type);
-  const int32_t nf = static_cast<int32_t>(options.max_lines_per_type);
+  // One extra offset slot: the end of the last line is stored after the offsets of the lines
+  const int32_t nf = static_cast<int32_t>(options.max_lines_per_type) + 1;
 
   std::vector<double> pts(static_cast<std::size_t>(3) * no * 3);
   std::vector<double> off(static_cast<std::size_t>(3) * nf);
@@ -221,7 +223,8 @@ std::vector<LineFeature> runLineDetector(int32_t kind_code,
   auto [nx, ny] = checkAndGetDims(u, peers, names, 3);
 
   const int32_t no = static_cast<int32_t>(options.max_points);
-  const int32_t nf = static_cast<int32_t>(options.max_lines);
+  // One extra offset slot: the end of the last line is stored after the offsets of the lines
+  const int32_t nf = static_cast<int32_t>(options.max_lines) + 1;
 
   std::vector<double> pts(static_cast<std::size_t>(no) * 3);
   std::vector<double> off(static_cast<std::size_t>(nf));

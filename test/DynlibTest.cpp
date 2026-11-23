@@ -3,6 +3,7 @@
 #include <boost/test/included/unit_test.hpp>
 #include <macgyver/Matrix.h>
 
+#include <algorithm>
 #include <cmath>
 #include <csignal>
 #include <string>
@@ -533,6 +534,60 @@ BOOST_AUTO_TEST_CASE(rwb_grad_rev_no_nan_outputs)
   // Elsewhere the reversed gradient is tested and flagged as before
   BOOST_CHECK_EQUAL(r.tested(5, 5), 1.0);
   BOOST_CHECK_EQUAL(r.anticyclonic_flag(5, 5) + r.cyclonic_flag(5, 5), 1.0);
+}
+
+// The line limit is the number of lines allowed: exactly that many lines must all be returned
+
+BOOST_AUTO_TEST_CASE(fronts_maxgrad_exactly_max_lines)
+{
+  BOOST_TEST_MESSAGE("+ [detectFrontsMaxGrad: exactly max_lines_per_type lines]");
+
+  const int n = 80;
+  const auto field = syntheticFrontField(n, n);
+  const auto u = uniform(n, n, 15.0);
+  const auto v = uniform(n, n, 0.0);
+  const auto dx = regularGridSpacing(n, n);
+  const auto dy = regularGridSpacing(n, n);
+
+  Fmi::Dynlib::FrontOptions opts;
+  opts.smoothing_passes = 1;
+
+  const auto lines = Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, opts);
+  BOOST_REQUIRE(!lines.empty());
+
+  std::size_t counts[3] = {0, 0, 0};
+  for (const auto& l : lines)
+    ++counts[static_cast<int>(l.type)];
+  opts.max_lines_per_type = std::max(counts[0], std::max(counts[1], counts[2]));
+
+  const auto limited = Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, opts);
+  BOOST_CHECK_EQUAL(limited.size(), lines.size());
+  BOOST_CHECK_EQUAL(totalPoints(limited), totalPoints(lines));
+}
+
+BOOST_AUTO_TEST_CASE(convergence_lines_exactly_max_lines)
+{
+  BOOST_TEST_MESSAGE("+ [detectConvergenceLines: exactly max_lines lines]");
+
+  const int n = 60;
+  Fmi::Matrix<double> u(n, n);
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i)
+      u(i, j) = (i < n / 2 ? 10.0 : -10.0);
+  const auto v = uniform(n, n, 0.0);
+  const auto dx = regularGridSpacing(n, n);
+  const auto dy = regularGridSpacing(n, n);
+
+  Fmi::Dynlib::LineOptions opts;
+  opts.smoothing_passes = 2;
+
+  const auto lines = Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts);
+  BOOST_REQUIRE(!lines.empty());
+
+  opts.max_lines = lines.size();
+  const auto limited = Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts);
+  BOOST_CHECK_EQUAL(limited.size(), lines.size());
+  BOOST_CHECK_EQUAL(totalPoints(limited), totalPoints(lines));
 }
 
 // ---------------------------------------------------------------------------
