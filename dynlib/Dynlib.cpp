@@ -35,7 +35,7 @@ void checkSameShape(const Fmi::Matrix<double>& a,
     throw std::invalid_argument(std::string("Dynlib: shape mismatch for ") + name);
 }
 
-// Decode a single list of (j, i, value) points into a vector of
+// Decode a single list of (column, row, value) points into a vector of
 // LineFeature. The offsets in off_t are scanned as a monotonically
 // non-decreasing sequence in [0, no]; the loop stops at the first
 // NaN, out-of-range value, or non-monotone step.
@@ -81,12 +81,14 @@ std::vector<LineFeature> decodeLines(const double* off_t,
     line.points.reserve(static_cast<std::size_t>(end - start));
     for (int32_t p = start; p < end; ++p)
     {
-      const double j = pts_t[p * 3 + 0];
-      const double i = pts_t[p * 3 + 1];
+      // Upstream stores the x index (column) first and the y index (row) second, both as
+      // 1-based Fortran indices. FeaturePoint has 0-based indices.
+      const double i = pts_t[p * 3 + 0];
+      const double j = pts_t[p * 3 + 1];
       const double val = pts_t[p * 3 + 2];
       if (std::isnan(j) || std::isnan(i))
         break;
-      line.points.push_back({j, i, val});
+      line.points.push_back({j - 1.0, i - 1.0, val});
     }
     if (!line.points.empty())
       out.push_back(std::move(line));

@@ -152,6 +152,96 @@ BOOST_AUTO_TEST_CASE(fronts_maxgrad_synthetic_step)
                           << near_diag << " of " << total);
 }
 
+// Point coordinates are 0-based grid indices: j is the row and i the column. A non-square grid
+// tells the two apart.
+
+BOOST_AUTO_TEST_CASE(fronts_maxgrad_point_coordinates)
+{
+  BOOST_TEST_MESSAGE("+ [detectFrontsMaxGrad: point coordinates on a non-square grid]");
+
+  Fmi::Dynlib::FrontOptions opts;
+  opts.smoothing_passes = 1;
+
+  {
+    // Front along the row direction between rows 12 and 13 on a wide grid
+    const int nx = 120;
+    const int ny = 40;
+    Fmi::Matrix<double> field(nx, ny);
+    for (int j = 0; j < ny; ++j)
+      for (int i = 0; i < nx; ++i)
+        field(i, j) = 280.0 + 5.0 * std::tanh((j - 12.5) * 0.25);
+    const auto u = uniform(nx, ny, 0.0);
+    const auto v = uniform(nx, ny, 15.0);
+    const auto dx = regularGridSpacing(nx, ny);
+    const auto dy = regularGridSpacing(nx, ny);
+
+    const auto lines = Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, opts);
+    BOOST_REQUIRE_EQUAL(lines.size(), 1u);
+    BOOST_REQUIRE(lines[0].points.size() > 100u);
+    double min_i = nx;
+    double max_i = 0;
+    for (const auto& p : lines[0].points)
+    {
+      BOOST_CHECK_SMALL(p.j - 12.5, 0.01);
+      min_i = std::min(min_i, p.i);
+      max_i = std::max(max_i, p.i);
+    }
+    // The detector skips the edge columns
+    BOOST_CHECK_CLOSE(min_i, 1.0, 0.01);
+    BOOST_CHECK_CLOSE(max_i, nx - 2.0, 0.01);
+  }
+
+  {
+    // Front along the column direction between columns 12 and 13 on a tall grid
+    const int nx = 40;
+    const int ny = 120;
+    Fmi::Matrix<double> field(nx, ny);
+    for (int j = 0; j < ny; ++j)
+      for (int i = 0; i < nx; ++i)
+        field(i, j) = 280.0 + 5.0 * std::tanh((i - 12.5) * 0.25);
+    const auto u = uniform(nx, ny, 15.0);
+    const auto v = uniform(nx, ny, 0.0);
+    const auto dx = regularGridSpacing(nx, ny);
+    const auto dy = regularGridSpacing(nx, ny);
+
+    const auto lines = Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, opts);
+    BOOST_REQUIRE_EQUAL(lines.size(), 1u);
+    BOOST_REQUIRE(lines[0].points.size() > 100u);
+    double min_j = ny;
+    double max_j = 0;
+    for (const auto& p : lines[0].points)
+    {
+      BOOST_CHECK_SMALL(p.i - 12.5, 0.01);
+      min_j = std::min(min_j, p.j);
+      max_j = std::max(max_j, p.j);
+    }
+    BOOST_CHECK_CLOSE(min_j, 1.0, 0.01);
+    BOOST_CHECK_CLOSE(max_j, ny - 2.0, 0.01);
+  }
+}
+
+// The single list line detectors use the same point decoding
+
+BOOST_AUTO_TEST_CASE(jet_axes_point_coordinates)
+{
+  BOOST_TEST_MESSAGE("+ [detectJetAxesFFThres: point coordinates on a non-square grid]");
+  const int nx = 120;
+  const int ny = 40;
+  const auto u = syntheticJetU(nx, ny, 12.0, 6.0, 50.0);
+  const auto v = uniform(nx, ny, 0.0);
+  const auto dx = regularGridSpacing(nx, ny);
+  const auto dy = regularGridSpacing(nx, ny);
+
+  const auto lines = Fmi::Dynlib::detectJetAxesFFThres(u, v, dx, dy);
+  BOOST_REQUIRE_EQUAL(lines.size(), 1u);
+  BOOST_REQUIRE(lines[0].points.size() > 100u);
+  for (const auto& p : lines[0].points)
+  {
+    BOOST_CHECK_SMALL(p.j - 12.0, 0.6);
+    BOOST_CHECK(p.i >= 0.0 && p.i <= nx - 1.0);
+  }
+}
+
 BOOST_AUTO_TEST_CASE(fronts_maxgrad_flat_field_empty)
 {
   BOOST_TEST_MESSAGE("+ [detectFrontsMaxGrad: flat field -> empty]");

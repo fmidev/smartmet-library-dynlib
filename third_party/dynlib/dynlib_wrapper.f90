@@ -13,7 +13,7 @@
 ! Output packing
 ! --------------
 ! dynlib returns line features as two arrays: a flat point array of
-! (j, i, value) triples and a separate offset array whose entries mark
+! (i, j, value) triples and a separate offset array whose entries mark
 ! the start index of each line within the point array. The upstream
 ! only writes the valid prefix; unused slots are left uninitialised.
 ! To make the output unambiguous for the C decoder, the shim
@@ -89,8 +89,8 @@ contains
     off_out = nan
     do t = 1, 3
       do p = 1, no
-        pts_out(1, p, t) = fr(1, t, p, 1)   ! j
-        pts_out(2, p, t) = fr(1, t, p, 2)   ! i
+        pts_out(1, p, t) = fr(1, t, p, 1)   ! i (x index, 1-based)
+        pts_out(2, p, t) = fr(1, t, p, 2)   ! j (y index, 1-based)
         pts_out(3, p, t) = fr(1, t, p, 3)   ! value
       end do
       off_out(:, t) = froff(1, t, :)
@@ -114,8 +114,8 @@ contains
     pts_out = nan
     off_out = nan
     do p = 1, no
-      pts_out(1, p) = fr(1, p, 1)   ! j
-      pts_out(2, p) = fr(1, p, 2)   ! i
+      pts_out(1, p) = fr(1, p, 1)   ! i (x index, 1-based)
+      pts_out(2, p) = fr(1, p, 2)   ! j (y index, 1-based)
       pts_out(3, p) = fr(1, p, 3)   ! value
     end do
     off_out(:) = froff(1, :)

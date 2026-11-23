@@ -18,7 +18,9 @@ extern "C"
 //
 // Line-detector outputs
 // ---------------------
-// Point buffers hold triples (j, i, value). Unused slots are NaN.
+// Point buffers hold triples (i, j, value), where i is the column (x)
+// index and j the row (y) index, both 1-based and fractional. Unused
+// slots are NaN.
 // Offset buffers hold the start index of each line as a 0-based offset
 // into the point buffer. Unused slots are NaN. The final written slot
 // acts as a sentinel equal to the total number of points (so offsets
