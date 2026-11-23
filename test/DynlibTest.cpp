@@ -740,3 +740,17 @@ BOOST_AUTO_TEST_CASE(detectors_write_nothing_to_stdout)
       });
   BOOST_CHECK_MESSAGE(output.empty(), "standard output: '" << output << "'");
 }
+
+BOOST_AUTO_TEST_CASE(latlon_grid_spacing_north_to_south)
+{
+  BOOST_TEST_MESSAGE("+ [latLonDoubleGridSpacing: rows from north to south]");
+  Fmi::Matrix<double> dx, dy;
+  Fmi::Dynlib::latLonDoubleGridSpacing(20, 10, 60.0, -0.5, dx, dy);
+  // Columns still run from west to east: the zonal spacing must not take the sign of dlat
+  BOOST_CHECK(dx(0, 0) > 0.0);
+  BOOST_CHECK(dx(19, 9) > 0.0);
+  // Latitude decreases with the row index
+  BOOST_CHECK(dy(0, 0) < 0.0);
+  // Rows nearer to the equator are wider
+  BOOST_CHECK(dx(0, 9) > dx(0, 0));
+}

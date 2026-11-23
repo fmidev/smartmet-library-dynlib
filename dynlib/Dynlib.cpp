@@ -577,7 +577,9 @@ void latLonDoubleGridSpacing(std::size_t nx,
 {
   // dx(i,j) = 2 * R * cos(lat_j) * dlon_rad
   // dy(i,j) = 2 * R * dlat_rad (independent of i,j on a regular grid)
-  const double dlon_rad = (2.0 * kPi / 360.0) * dlat;  // caller usually sets dlon = dlat
+  // The longitude spacing is taken to be as large as the latitude spacing, but columns run from
+  // west to east also when rows run from north to south (dlat < 0)
+  const double dlon_rad = (2.0 * kPi / 360.0) * std::abs(dlat);
   const double dlat_rad = (2.0 * kPi / 360.0) * dlat;
   const double dy_const = 2.0 * kEarthRadius * dlat_rad;
 
