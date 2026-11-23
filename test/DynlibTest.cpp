@@ -8,6 +8,7 @@
 #include <string>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <limits>
 
 using namespace boost::unit_test;
 
@@ -577,6 +578,57 @@ BOOST_AUTO_TEST_CASE(cyclones_synthetic_low)
   BOOST_REQUIRE(!r.cyclones.empty());
   BOOST_CHECK_CLOSE(r.cyclones[0].longitude, lons[nx / 2], 5.0);
   BOOST_CHECK_CLOSE(r.cyclones[0].latitude, lats[ny / 2], 5.0);
+}
+
+// Missing values (NaN) must not disturb the order in which the valid cells are processed
+
+BOOST_AUTO_TEST_CASE(cyclones_synthetic_low_with_missing_values)
+{
+  BOOST_TEST_MESSAGE("+ [detectCyclonesByContour: synthetic low and missing values]");
+
+  const int nx = 60;
+  const int ny = 60;
+
+  Fmi::Matrix<double> msl(nx, ny);
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+    {
+      const double di = i - nx / 2.0;
+      const double dj = j - ny / 2.0;
+      msl(i, j) = 101325.0 - 1500.0 * std::exp(-(di * di + dj * dj) / (2.0 * 100.0));
+    }
+
+  const auto oro = uniform(nx, ny, 0.0);
+  const auto dx = regularGridSpacing(nx, ny);
+  const auto dy = regularGridSpacing(nx, ny);
+
+  std::vector<double> lons(nx), lats(ny);
+  for (int i = 0; i < nx; ++i)
+    lons[i] = -10.0 + i * 0.5;
+  for (int j = 0; j < ny; ++j)
+    lats[j] = 40.0 + j * 0.5;
+
+  Fmi::Dynlib::CycloneOptions opts;
+  opts.max_cyclones = 50;
+  opts.min_size_km2 = 100.0;
+  opts.min_prominence = 100.0;
+  const auto expected = Fmi::Dynlib::detectCyclonesByContour(msl, oro, lons, lats, dx, dy, opts);
+  BOOST_REQUIRE_EQUAL(expected.cyclones.size(), 1u);
+
+  // Missing values in the two leftmost columns, far away from the low
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < 2; ++i)
+      if ((i + j) % 2 == 0)
+        msl(i, j) = std::numeric_limits<double>::quiet_NaN();
+
+  const auto r = Fmi::Dynlib::detectCyclonesByContour(msl, oro, lons, lats, dx, dy, opts);
+
+  BOOST_TEST_MESSAGE("  detected " << r.cyclones.size() << " cyclone(s)");
+  BOOST_REQUIRE_EQUAL(r.cyclones.size(), 1u);
+  BOOST_CHECK_EQUAL(r.cyclones[0].longitude, expected.cyclones[0].longitude);
+  BOOST_CHECK_EQUAL(r.cyclones[0].latitude, expected.cyclones[0].latitude);
+  BOOST_CHECK_EQUAL(r.cyclones[0].min_value, expected.cyclones[0].min_value);
+  BOOST_CHECK_EQUAL(r.cyclones[0].size_km2, expected.cyclones[0].size_km2);
 }
 
 BOOST_AUTO_TEST_CASE(cyclones_flat_field_empty)

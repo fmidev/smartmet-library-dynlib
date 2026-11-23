@@ -392,12 +392,24 @@ SortedField buildSortedField(const Fmi::Matrix<double>& field, bool ascending)
     order[k] = k;
 
   const double* data = &field(0, 0);
+  // NaN is sorted last in both orders. Comparing the values only would not be a strict weak
+  // ordering when there are NaN values, and the valid values would not get sorted either.
   if (ascending)
     std::sort(order.begin(), order.end(),
-              [&](std::size_t a, std::size_t b) { return data[a] < data[b]; });
+              [&](std::size_t a, std::size_t b)
+              {
+                if (std::isnan(data[a]) || std::isnan(data[b]))
+                  return !std::isnan(data[a]) && std::isnan(data[b]);
+                return data[a] < data[b];
+              });
   else
     std::sort(order.begin(), order.end(),
-              [&](std::size_t a, std::size_t b) { return data[a] > data[b]; });
+              [&](std::size_t a, std::size_t b)
+              {
+                if (std::isnan(data[a]) || std::isnan(data[b]))
+                  return !std::isnan(data[a]) && std::isnan(data[b]);
+                return data[a] > data[b];
+              });
 
   SortedField out;
   out.sorted_values.resize(n);
