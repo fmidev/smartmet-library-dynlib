@@ -792,6 +792,65 @@ BOOST_AUTO_TEST_CASE(cyclones_flat_field_empty)
   BOOST_CHECK(r.cyclones.empty());
 }
 
+// A rejected candidate (here a shallow dimple on the flank of a deep low) must not hide the
+// cyclones found after it, and the mask values must index the returned cyclones
+
+BOOST_AUTO_TEST_CASE(cyclones_after_rejected_candidate)
+{
+  BOOST_TEST_MESSAGE("+ [detectCyclonesByContour: valid cyclone after a rejected candidate]");
+
+  const int nx = 80;
+  const int ny = 80;
+
+  // Candidates in order of depth: a deep low, a dimple on its flank, a separate shallow low
+  Fmi::Matrix<double> msl(nx, ny);
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+    {
+      const double r1 = std::hypot(i - 25.0, j - 25.0);
+      const double r2 = std::hypot(i - 45.0, j - 25.0);
+      const double r3 = std::hypot(i - 60.0, j - 60.0);
+      msl(i, j) = 101325.0 - 3000.0 * std::exp(-r1 * r1 / 128.0) -
+                  250.0 * std::exp(-r2 * r2 / 4.5) - 300.0 * std::exp(-r3 * r3 / 32.0);
+    }
+
+  const auto oro = uniform(nx, ny, 0.0);
+  const auto dx = regularGridSpacing(nx, ny);
+  const auto dy = regularGridSpacing(nx, ny);
+
+  std::vector<double> lons(nx), lats(ny);
+  for (int i = 0; i < nx; ++i)
+    lons[i] = -10.0 + i * 0.5;
+  for (int j = 0; j < ny; ++j)
+    lats[j] = 40.0 + j * 0.5;
+
+  Fmi::Dynlib::CycloneOptions opts;
+  opts.max_cyclones = 50;
+  opts.min_size_km2 = 100.0;
+  opts.min_distance_km = 100.0;
+  opts.min_prominence = 200.0;
+  const auto r = Fmi::Dynlib::detectCyclonesByContour(msl, oro, lons, lats, dx, dy, opts);
+
+  BOOST_TEST_MESSAGE("  detected " << r.cyclones.size() << " cyclone(s)");
+  for (const auto& c : r.cyclones)
+    BOOST_TEST_MESSAGE("  lon " << c.longitude << " lat " << c.latitude << " min " << c.min_value
+                                << " outer " << c.outer_value << " size " << c.size_km2);
+  BOOST_REQUIRE_EQUAL(r.cyclones.size(), 2u);
+  BOOST_CHECK_EQUAL(r.cyclones[0].longitude, lons[25]);
+  BOOST_CHECK_EQUAL(r.cyclones[0].latitude, lats[25]);
+  BOOST_CHECK_EQUAL(r.cyclones[1].longitude, lons[60]);
+  BOOST_CHECK_EQUAL(r.cyclones[1].latitude, lats[60]);
+
+  // cell value k marks the (k-1)-th cyclone
+  BOOST_CHECK_EQUAL(r.mask(25, 25), 1.0);
+  BOOST_CHECK_EQUAL(r.mask(60, 60), 2.0);
+  double maxmask = 0.0;
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+      maxmask = std::max(maxmask, r.mask(i, j));
+  BOOST_CHECK_EQUAL(maxmask, 2.0);
+}
+
 // ---------------------------------------------------------------------------
 // Precipitation blob detection
 // ---------------------------------------------------------------------------

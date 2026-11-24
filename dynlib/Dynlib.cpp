@@ -480,6 +480,9 @@ CycloneResult detectCyclonesByContour(const Fmi::Matrix<double>& msl,
                            meta.data());
   }
 
+  // New mask value for each upstream slot (1-based), zero for rejected candidates
+  std::vector<double> new_id(static_cast<std::size_t>(nn) + 1, 0.0);
+
   for (int32_t m = 0; m < nn; ++m)
   {
     const double lat = meta[m * 5 + 0];
@@ -487,11 +490,21 @@ CycloneResult detectCyclonesByContour(const Fmi::Matrix<double>& msl,
     const double minv = meta[m * 5 + 2];
     const double outer = meta[m * 5 + 3];
     const double size = meta[m * 5 + 4];
-    // Upstream zero-initialises unused slots.
+    // Upstream zero-initialises unused slots, and also zeroes in place the candidates that
+    // fail the prominence or size test: valid cyclones may follow a zero slot.
     if (lat == 0.0 && lon == 0.0 && minv == 0.0 && outer == 0.0 && size == 0.0)
-      break;
+      continue;
     out.cyclones.push_back({lat, lon, minv, outer, size});
+    new_id[m + 1] = static_cast<double>(out.cyclones.size());
   }
+
+  // Renumber the mask so that cell value k marks the (k-1)-th returned cyclone
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+    {
+      const double id = out.mask(i, j);
+      out.mask(i, j) = (id >= 1.0 && id <= nn ? new_id[static_cast<std::size_t>(id)] : 0.0);
+    }
   return out;
 }
 
