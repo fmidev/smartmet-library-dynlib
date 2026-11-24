@@ -35,9 +35,15 @@ included.
 
 Local changes
 -------------
-None. Files are verbatim copies of the upstream snapshot. The ISO_C_BINDING
-shim and all C/C++ wrapper code live under ../../dynlib/ and are not part
-of upstream.
+The files are verbatim copies of the upstream snapshot except for:
+
+  detect_lines.f90  find_maxloc: a point whose offset (di, dj) is NaN is skipped.
+                    The position was stored as NaN and then converted to an
+                    array index in linejoin (crash). Happens when the field
+                    varies only in y or is constant.
+
+The ISO_C_BINDING shim (dynlib_wrapper.f90) and all C/C++ wrapper code under
+../../dynlib/ are not part of upstream.
 
 Refresh procedure
 -----------------

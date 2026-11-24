@@ -4,6 +4,7 @@
 #include <macgyver/Matrix.h>
 
 #include <cmath>
+#include <csignal>
 
 using namespace boost::unit_test;
 
@@ -61,6 +62,10 @@ Fmi::Matrix<double> regularGridSpacing(int nx, int ny)
   return uniform(nx, ny, 50000.0);
 }
 
+    // Default signal handling instead of that of the test framework, which would report the
+    // crash and go on with the rest of the tests in the child
+    for (int sig : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGALRM})
+      signal(sig, SIG_DFL);
 std::size_t totalPoints(const std::vector<Fmi::Dynlib::LineFeature>& lines)
 {
   std::size_t n = 0;
@@ -229,6 +234,42 @@ BOOST_AUTO_TEST_CASE(convergence_lines_smoke_test)
   const auto lines = Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts);
   BOOST_TEST_MESSAGE("  detected " << lines.size() << " line(s), "
                                     << totalPoints(lines) << " pts");
+  for (const auto& l : lines)
+    for (const auto& p : l.points)
+    {
+      BOOST_CHECK(p.i >= 0.0 && p.i < static_cast<double>(n));
+      BOOST_CHECK(p.j >= 0.0 && p.j < static_cast<double>(n));
+    }
+}
+
+// Colliding flow in the y direction: the divergence varies only in y, which upstream handles as
+// a degenerate case (zero eigenvector, NaN positions that were then used as array indices).
+// Upstream does not find the line (the same flow in the x direction gives one), but the
+// detection must not crash.
+
+BOOST_AUTO_TEST_CASE(convergence_lines_along_row)
+{
+  BOOST_TEST_MESSAGE("+ [detectConvergenceLines: colliding flow in y direction]");
+
+  const int n = 60;
+  Fmi::Matrix<double> v(n, n);
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i)
+      v(i, j) = (j < n / 2 ? 10.0 : -10.0);
+  const auto u = uniform(n, n, 0.0);
+  const auto dx = regularGridSpacing(n, n);
+  const auto dy = regularGridSpacing(n, n);
+
+  Fmi::Dynlib::LineOptions opts;
+  opts.smoothing_passes = 2;
+
+  const int code =
+      exitCodeInChild([&]() { Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts); });
+  BOOST_REQUIRE_EQUAL(code, 0);
+
+  const auto lines = Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts);
+  BOOST_TEST_MESSAGE("  detected " << lines.size() << " line(s), " << totalPoints(lines)
+                                    << " pts");
   for (const auto& l : lines)
     for (const auto& p : l.points)
     {

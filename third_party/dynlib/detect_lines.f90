@@ -255,6 +255,7 @@ contains
              !
              ! If close enough to current point, save as maximum location
              if ( sqrt(di*di + dj*dj) > searchrad ) cycle
+             if ( isnan(di) .or. isnan(dj) ) cycle
              !
              cnt = cnt + 1_ni
              maxloc_(k,cnt,2_ni) = j + dj
