@@ -61,6 +61,9 @@ Fmi::Matrix<double> uniform(int nx, int ny, double value)
   return m;
 }
 
+// Run a detection in a child process and return its exit code (128 + signal if it was killed).
+// The upstream Fortran ends the process with `stop 1` on some inputs; run in the test process
+// that would end the whole test program instead of failing one test.
 template <typename Function>
 int exitCodeInChild(Function&& function)
 {
@@ -653,6 +656,48 @@ BOOST_AUTO_TEST_CASE(fronts_maxgrad_exactly_max_lines)
   const auto limited = Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, opts);
   BOOST_CHECK_EQUAL(limited.size(), lines.size());
   BOOST_CHECK_EQUAL(totalPoints(limited), totalPoints(lines));
+}
+
+// Many separate fragments of the zero line must not end the process: upstream stops when there
+// are more than 5 * (number of line slots) connected clusters of points, however short they are
+
+BOOST_AUTO_TEST_CASE(fronts_maxgrad_many_fragments)
+{
+  BOOST_TEST_MESSAGE("+ [detectFrontsMaxGrad: more point clusters than 5 * max_lines]");
+
+  const int n = 80;
+  // The synthetic front and a lattice of small bumps, each of which gives a separate
+  // closed zero line of the Laplacian
+  auto field = syntheticFrontField(n, n);
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i)
+      for (int b = 0; b < 8; ++b)
+        for (int a = 0; a < 8; ++a)
+        {
+          const double r = std::hypot(i - (5.0 + 10 * a), j - (5.0 + 10 * b));
+          field(i, j) += 2.0 * std::exp(-r * r / 4.0);
+        }
+  const auto u = uniform(n, n, 15.0);
+  const auto v = uniform(n, n, 0.0);
+  const auto dx = regularGridSpacing(n, n);
+  const auto dy = regularGridSpacing(n, n);
+
+  Fmi::Dynlib::FrontOptions opts;
+  opts.smoothing_passes = 0;
+  opts.max_lines_per_type = 1;
+
+  const int code = exitCodeInChild(
+      [&]() { Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, opts); });
+  BOOST_REQUIRE_EQUAL(code, 0);
+
+  // and the result has at most max_lines_per_type lines of each type
+  const auto lines = Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, opts);
+  std::size_t counts[3] = {0, 0, 0};
+  for (const auto& l : lines)
+    ++counts[static_cast<int>(l.type)];
+  BOOST_TEST_MESSAGE("  lines per type: " << counts[0] << " " << counts[1] << " " << counts[2]);
+  for (std::size_t count : counts)
+    BOOST_CHECK(count <= 1);
 }
 
 BOOST_AUTO_TEST_CASE(convergence_lines_exactly_max_lines)

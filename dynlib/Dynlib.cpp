@@ -27,6 +27,20 @@ std::mutex& fortran_mutex()
   return mutex;
 }
 
+// The size of the point work array of upstream line_locate (nn in detect_lines.f90)
+constexpr std::size_t kUpstreamMaxLinePoints = 30000;
+
+// The number of line offset slots passed to the detectors that use upstream line_locate
+// (fronts and jet axes). Upstream ends the process with `stop 1` when the points form more
+// than five times this many connected clusters, whether or not they are long enough to be
+// lines, and when there are more lines than slots. There cannot be more clusters or lines
+// than points, so with this many slots neither happens; the lines over the caller's limit
+// are dropped when decoding. The extra slot is for the end of the last line.
+int32_t lineOffsetSlots(std::size_t max_lines)
+{
+  return static_cast<int32_t>(std::max(max_lines, kUpstreamMaxLinePoints)) + 1;
+}
+
 void checkSameShape(const Fmi::Matrix<double>& a,
                     const Fmi::Matrix<double>& b,
                     const char* name)
@@ -38,11 +52,13 @@ void checkSameShape(const Fmi::Matrix<double>& a,
 // Decode a single list of (column, row, value) points into a vector of
 // LineFeature. The offsets in off_t are scanned as a monotonically
 // non-decreasing sequence in [0, no]; the loop stops at the first
-// NaN, out-of-range value, or non-monotone step.
+// NaN, out-of-range value, or non-monotone step. At most max_lines
+// lines are returned.
 std::vector<LineFeature> decodeLines(const double* off_t,
                                      const double* pts_t,
                                      int32_t nf,
-                                     int32_t no)
+                                     int32_t no,
+                                     std::size_t max_lines)
 {
   // Upstream line_locate declares the offset buffer as intent(out),
   // which allows the compiler to clobber any pre-call NaN fill — in
@@ -70,7 +86,7 @@ std::vector<LineFeature> decodeLines(const double* off_t,
   }
 
   std::vector<LineFeature> out;
-  for (std::size_t k = 0; k + 1 < offsets.size(); ++k)
+  for (std::size_t k = 0; k + 1 < offsets.size() && out.size() < max_lines; ++k)
   {
     const int32_t start = offsets[k];
     const int32_t end = offsets[k + 1];
@@ -100,14 +116,15 @@ std::vector<LineFeature> decodeLines(const double* off_t,
 std::vector<FrontLine> decodeTypedFronts(const double* off,
                                          const double* pts,
                                          int32_t nf,
-                                         int32_t no)
+                                         int32_t no,
+                                         std::size_t max_lines)
 {
   std::vector<FrontLine> out;
   for (int32_t t = 0; t < 3; ++t)
   {
     const double* off_t = &off[static_cast<std::size_t>(t) * nf];
     const double* pts_t = &pts[static_cast<std::size_t>(t) * no * 3];
-    auto lines = decodeLines(off_t, pts_t, nf, no);
+    auto lines = decodeLines(off_t, pts_t, nf, no, max_lines);
     for (auto& l : lines)
     {
       FrontLine fl;
@@ -153,8 +170,7 @@ std::vector<FrontLine> detectFrontsMaxGrad(const Fmi::Matrix<double>& field,
   auto [nx, ny] = checkAndGetDims(field, peers, names, 4);
 
   const int32_t no = static_cast<int32_t>(options.max_points_per_type);
-  // One extra offset slot: the end of the last line is stored after the offsets of the lines
-  const int32_t nf = static_cast<int32_t>(options.max_lines_per_type) + 1;
+  const int32_t nf = lineOffsetSlots(options.max_lines_per_type);
 
   std::vector<double> pts(static_cast<std::size_t>(3) * no * 3);
   std::vector<double> off(static_cast<std::size_t>(3) * nf);
@@ -170,7 +186,7 @@ std::vector<FrontLine> detectFrontsMaxGrad(const Fmi::Matrix<double>& field,
                                  options.smoothing_passes);
   }
 
-  return decodeTypedFronts(off.data(), pts.data(), nf, no);
+  return decodeTypedFronts(off.data(), pts.data(), nf, no, options.max_lines_per_type);
 }
 
 std::vector<FrontLine> detectFrontsMaxCurv(const Fmi::Matrix<double>& field,
@@ -185,8 +201,7 @@ std::vector<FrontLine> detectFrontsMaxCurv(const Fmi::Matrix<double>& field,
   auto [nx, ny] = checkAndGetDims(field, peers, names, 4);
 
   const int32_t no = static_cast<int32_t>(options.max_points_per_type);
-  // One extra offset slot: the end of the last line is stored after the offsets of the lines
-  const int32_t nf = static_cast<int32_t>(options.max_lines_per_type) + 1;
+  const int32_t nf = lineOffsetSlots(options.max_lines_per_type);
 
   std::vector<double> pts(static_cast<std::size_t>(3) * no * 3);
   std::vector<double> off(static_cast<std::size_t>(3) * nf);
@@ -202,7 +217,7 @@ std::vector<FrontLine> detectFrontsMaxCurv(const Fmi::Matrix<double>& field,
                                  options.smoothing_passes);
   }
 
-  return decodeTypedFronts(off.data(), pts.data(), nf, no);
+  return decodeTypedFronts(off.data(), pts.data(), nf, no, options.max_lines_per_type);
 }
 
 // ---------------------------------------------------------------------------
@@ -225,14 +240,17 @@ std::vector<LineFeature> runLineDetector(int32_t kind_code,
   auto [nx, ny] = checkAndGetDims(u, peers, names, 3);
 
   const int32_t no = static_cast<int32_t>(options.max_points);
-  // One extra offset slot: the end of the last line is stored after the offsets of the lines
-  const int32_t nf = static_cast<int32_t>(options.max_lines) + 1;
+  // One extra offset slot: the end of the last line is stored after the offsets of the lines.
+  // The jet axis detectors use upstream line_locate, see lineOffsetSlots.
+  const bool jet_axes = (kind_code == 0 || kind_code == 4);
+  const int32_t nf =
+      (jet_axes ? lineOffsetSlots(options.max_lines) : static_cast<int32_t>(options.max_lines) + 1);
 
   std::vector<double> pts(static_cast<std::size_t>(no) * 3);
   std::vector<double> off(static_cast<std::size_t>(nf));
 
   std::unique_lock<std::mutex> lock(fortran_mutex());
-  if (kind_code == 0 || kind_code == 4)
+  if (jet_axes)
   {
     const int32_t variant = (kind_code == 4 ? 1 : 0);
     dynlib_detect_jet_axes(variant, nx, ny, no, nf,
@@ -245,7 +263,7 @@ std::vector<LineFeature> runLineDetector(int32_t kind_code,
                         pts.data(), off.data(), options.smoothing_passes);
   lock.unlock();
 
-  return decodeLines(off.data(), pts.data(), nf, no);
+  return decodeLines(off.data(), pts.data(), nf, no, options.max_lines);
 }
 }  // namespace
 
