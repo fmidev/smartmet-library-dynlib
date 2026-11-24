@@ -851,6 +851,64 @@ BOOST_AUTO_TEST_CASE(cyclones_after_rejected_candidate)
   BOOST_CHECK_EQUAL(maxmask, 2.0);
 }
 
+// More candidates than max_cyclones: the deepest ones are returned and nothing is written
+// past the result arrays (the overflow itself is seen with valgrind)
+
+BOOST_AUTO_TEST_CASE(cyclones_more_than_max_cyclones)
+{
+  BOOST_TEST_MESSAGE("+ [detectCyclonesByContour: more lows than max_cyclones]");
+
+  const int nx = 60;
+  const int ny = 60;
+
+  // 7 x 7 lows 8 cells apart, each deeper than the previous one
+  Fmi::Matrix<double> msl(nx, ny);
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+    {
+      double value = 101325.0;
+      for (int b = 0; b < 7; ++b)
+        for (int a = 0; a < 7; ++a)
+        {
+          const double r = std::hypot(i - (6.0 + 8 * a), j - (6.0 + 8 * b));
+          value -= (500.0 + 10.0 * (a + 7 * b)) * std::exp(-r * r / 8.0);
+        }
+      msl(i, j) = value;
+    }
+
+  const auto oro = uniform(nx, ny, 0.0);
+  const auto dx = regularGridSpacing(nx, ny);
+  const auto dy = regularGridSpacing(nx, ny);
+
+  std::vector<double> lons(nx), lats(ny);
+  for (int i = 0; i < nx; ++i)
+    lons[i] = -10.0 + i * 0.5;
+  for (int j = 0; j < ny; ++j)
+    lats[j] = 40.0 + j * 0.5;
+
+  Fmi::Dynlib::CycloneOptions opts;
+  opts.max_cyclones = 5;
+  opts.min_size_km2 = 100.0;
+  opts.min_distance_km = 100.0;
+  opts.min_prominence = 100.0;
+  const auto r = Fmi::Dynlib::detectCyclonesByContour(msl, oro, lons, lats, dx, dy, opts);
+
+  BOOST_TEST_MESSAGE("  detected " << r.cyclones.size() << " cyclone(s)");
+  BOOST_REQUIRE_EQUAL(r.cyclones.size(), 5u);
+  // The five deepest lows are the last five of the top row
+  for (std::size_t k = 0; k < 5; ++k)
+  {
+    BOOST_CHECK_EQUAL(r.cyclones[k].longitude, lons[6 + 8 * (6 - k)]);
+    BOOST_CHECK_EQUAL(r.cyclones[k].latitude, lats[6 + 8 * 6]);
+    BOOST_CHECK_EQUAL(r.mask(6 + 8 * (6 - k), 6 + 8 * 6), k + 1.0);
+  }
+  double maxmask = 0.0;
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+      maxmask = std::max(maxmask, r.mask(i, j));
+  BOOST_CHECK_EQUAL(maxmask, 5.0);
+}
+
 // ---------------------------------------------------------------------------
 // Precipitation blob detection
 // ---------------------------------------------------------------------------
@@ -887,6 +945,57 @@ BOOST_AUTO_TEST_CASE(blobs_two_peaks)
   BOOST_CHECK_EQUAL(r.mask.width(), nx);
   BOOST_CHECK_EQUAL(r.mask.height(), ny);
   BOOST_CHECK(r.blobs.size() >= 1u);
+}
+
+// More blobs than max_blobs: the strongest ones are returned and nothing is written past the
+// result arrays (the overflow itself is seen with valgrind)
+
+BOOST_AUTO_TEST_CASE(blobs_more_than_max_blobs)
+{
+  BOOST_TEST_MESSAGE("+ [detectPrecipitationBlobs: more peaks than max_blobs]");
+
+  const int nx = 60, ny = 60;
+  Fmi::Matrix<double> precip(nx, ny);
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+    {
+      double value = 0.0;
+      for (int b = 0; b < 7; ++b)
+        for (int a = 0; a < 7; ++a)
+        {
+          const double r = std::hypot(i - (6.0 + 8 * a), j - (6.0 + 8 * b));
+          value += (10.0 + 0.1 * (a + 7 * b)) * std::exp(-r * r / 2.0);
+        }
+      // exact zeros between the peaks keep the blobs apart
+      precip(i, j) = (value < 0.01 ? 0.0 : value);
+    }
+
+  const auto dx = regularGridSpacing(nx, ny);
+  const auto dy = regularGridSpacing(nx, ny);
+
+  std::vector<double> lons(nx), lats(ny);
+  for (int i = 0; i < nx; ++i) lons[i] = i * 0.5;
+  for (int j = 0; j < ny; ++j) lats[j] = 40.0 + j * 0.5;
+
+  Fmi::Dynlib::BlobOptions opts;
+  opts.max_blobs = 2;
+  opts.min_distance_km = 50.0;
+
+  const auto r = Fmi::Dynlib::detectPrecipitationBlobs(precip, lons, lats, dx, dy, opts);
+
+  BOOST_TEST_MESSAGE("  detected " << r.blobs.size() << " blob(s)");
+  BOOST_REQUIRE_EQUAL(r.blobs.size(), 2u);
+  for (std::size_t k = 0; k < 2; ++k)
+  {
+    BOOST_CHECK_EQUAL(r.blobs[k].longitude, lons[6 + 8 * (6 - k)]);
+    BOOST_CHECK_EQUAL(r.blobs[k].latitude, lats[6 + 8 * 6]);
+    BOOST_CHECK_EQUAL(r.mask(6 + 8 * (6 - k), 6 + 8 * 6), k + 1.0);
+  }
+  double maxmask = 0.0;
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+      maxmask = std::max(maxmask, r.mask(i, j));
+  BOOST_CHECK_EQUAL(maxmask, 2.0);
 }
 
 // ---------------------------------------------------------------------------

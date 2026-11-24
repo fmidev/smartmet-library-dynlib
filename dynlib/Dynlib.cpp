@@ -431,6 +431,19 @@ SortedField buildSortedField(const Fmi::Matrix<double>& field, bool ascending)
 }
 }  // namespace
 
+namespace
+{
+// The number of result slots the cyclone and blob detectors need. Upstream numbers every
+// candidate centre without comparing the count with the size of its result arrays, so the
+// arrays must hold the largest possible number of candidates instead of the number of
+// features the caller wants. A new candidate is a cell with no marked cell among its eight
+// neighbours and is itself marked, so two candidates are never neighbours.
+int32_t maxCandidates(int32_t nx, int32_t ny)
+{
+  return ((nx + 1) / 2) * ((ny + 1) / 2);
+}
+}  // namespace
+
 // ---------------------------------------------------------------------------
 // Cyclone detection
 // ---------------------------------------------------------------------------
@@ -452,7 +465,7 @@ CycloneResult detectCyclonesByContour(const Fmi::Matrix<double>& msl,
   if (latitudes.size() != static_cast<std::size_t>(ny))
     throw std::invalid_argument("Dynlib: latitudes length must equal msl.height()");
 
-  const int32_t nn = static_cast<int32_t>(options.max_cyclones);
+  const int32_t nn = maxCandidates(nx, ny);
 
   const auto sorted = buildSortedField(msl, /*ascending=*/true);
 
@@ -494,6 +507,9 @@ CycloneResult detectCyclonesByContour(const Fmi::Matrix<double>& msl,
     // fail the prominence or size test: valid cyclones may follow a zero slot.
     if (lat == 0.0 && lon == 0.0 && minv == 0.0 && outer == 0.0 && size == 0.0)
       continue;
+    // The candidates are in order of depth: the deepest max_cyclones are returned
+    if (out.cyclones.size() >= options.max_cyclones)
+      break;
     out.cyclones.push_back({lat, lon, minv, outer, size});
     new_id[m + 1] = static_cast<double>(out.cyclones.size());
   }
@@ -528,7 +544,7 @@ BlobResult detectPrecipitationBlobs(const Fmi::Matrix<double>& precip,
   if (latitudes.size() != static_cast<std::size_t>(ny))
     throw std::invalid_argument("Dynlib: latitudes length must equal precip.height()");
 
-  const int32_t nn = static_cast<int32_t>(options.max_blobs);
+  const int32_t nn = maxCandidates(nx, ny);
 
   // Upstream triggers on `val < 0` in the sorted array. Build a
   // sign-flipped ascending sort so that the strongest precipitation
@@ -565,10 +581,18 @@ BlobResult detectPrecipitationBlobs(const Fmi::Matrix<double>& precip,
     const double peak = -meta[m * 5 + 2];   // flip sign back
     const double outer = -meta[m * 5 + 3];
     const double size = meta[m * 5 + 4];
-    if (lat == 0.0 && lon == 0.0 && size == 0.0)
+    // The blobs are in order of peak value: the strongest max_blobs are returned
+    if ((lat == 0.0 && lon == 0.0 && size == 0.0) || out.blobs.size() >= options.max_blobs)
       break;
     out.blobs.push_back({lat, lon, peak, outer, size});
   }
+
+  // Remove the blobs that were not returned from the mask
+  const double nblobs = static_cast<double>(out.blobs.size());
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+      if (out.mask(i, j) > nblobs)
+        out.mask(i, j) = 0.0;
   return out;
 }
 
