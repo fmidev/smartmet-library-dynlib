@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -485,7 +486,25 @@ CycloneResult detectCyclonesByContour(const Fmi::Matrix<double>& msl,
 
   const int32_t nn = maxCandidates(nx, ny);
 
-  const auto sorted = buildSortedField(msl, /*ascending=*/true);
+  auto sorted = buildSortedField(msl, /*ascending=*/true);
+
+  // Upstream takes a cell as a cyclone centre only if it is lower than all its neighbours. A
+  // minimum shared by two or more cells (pressures rounded in packing, or a flat field) is
+  // therefore never a centre: its cells are discarded, and the discarding spreads to every
+  // cell that touches them later. Equal values are made distinct in the sorted order by the
+  // smallest possible steps so that the first cell of a shared minimum is the centre.
+  Fmi::Matrix<double> field = msl;
+  for (std::size_t k = 1; k < sorted.sorted_values.size(); ++k)
+  {
+    const double previous = sorted.sorted_values[k - 1];
+    if (std::isnan(sorted.sorted_values[k]))
+      break;  // missing values are last
+    if (sorted.sorted_values[k] <= previous)
+    {
+      sorted.sorted_values[k] = std::nextafter(previous, std::numeric_limits<double>::infinity());
+      field(sorted.iis[k], sorted.jjs[k]) = sorted.sorted_values[k];
+    }
+  }
 
   CycloneResult out;
   out.mask = Fmi::Matrix<double>(nx, ny);
@@ -494,7 +513,7 @@ CycloneResult detectCyclonesByContour(const Fmi::Matrix<double>& msl,
   {
     const std::scoped_lock lock(fortran_mutex());
     dynlib_detect_cyclones(nx, ny, nn,
-                           &msl(0, 0),
+                           &field(0, 0),
                            sorted.sorted_values.data(),
                            sorted.iis.data(),
                            sorted.jjs.data(),

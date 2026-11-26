@@ -770,6 +770,57 @@ BOOST_AUTO_TEST_CASE(cyclones_synthetic_low)
   BOOST_CHECK_CLOSE(r.cyclones[0].latitude, lats[ny / 2], 5.0);
 }
 
+// A minimum shared by two or four cells (the centre of the low between grid points, as with
+// pressures rounded in packing) is a cyclone like a minimum in one cell
+
+BOOST_AUTO_TEST_CASE(cyclones_minimum_shared_by_cells)
+{
+  BOOST_TEST_MESSAGE("+ [detectCyclonesByContour: minimum shared by several cells]");
+
+  const int nx = 60;
+  const int ny = 60;
+  const auto oro = uniform(nx, ny, 0.0);
+  const auto dx = regularGridSpacing(nx, ny);
+  const auto dy = regularGridSpacing(nx, ny);
+
+  std::vector<double> lons(nx), lats(ny);
+  for (int i = 0; i < nx; ++i)
+    lons[i] = -10.0 + i * 0.5;
+  for (int j = 0; j < ny; ++j)
+    lats[j] = 40.0 + j * 0.5;
+
+  Fmi::Dynlib::CycloneOptions opts;
+  opts.max_cyclones = 50;
+  opts.min_size_km2 = 100.0;
+  opts.min_prominence = 100.0;
+
+  // The centre half a cell off in x, and in both x and y
+  const double offsets[][2] = {{0.5, 0.0}, {0.5, 0.5}};
+  for (const auto& offset : offsets)
+  {
+    Fmi::Matrix<double> msl(nx, ny);
+    for (int j = 0; j < ny; ++j)
+      for (int i = 0; i < nx; ++i)
+      {
+        const double di = i - nx / 2.0 + offset[0];
+        const double dj = j - ny / 2.0 + offset[1];
+        msl(i, j) = 101325.0 - 1500.0 * std::exp(-(di * di + dj * dj) / (2.0 * 100.0));
+      }
+    BOOST_REQUIRE_EQUAL(msl(nx / 2 - 1, ny / 2), msl(nx / 2, ny / 2));
+
+    const auto r = Fmi::Dynlib::detectCyclonesByContour(msl, oro, lons, lats, dx, dy, opts);
+    BOOST_REQUIRE_EQUAL(r.cyclones.size(), 1u);
+    BOOST_CHECK_SMALL(r.cyclones[0].longitude - lons[nx / 2], 0.51);
+    BOOST_CHECK_SMALL(r.cyclones[0].latitude - lats[ny / 2], 0.51);
+    BOOST_CHECK_CLOSE(r.cyclones[0].min_value, msl(nx / 2, ny / 2), 1e-9);
+    // The cyclone covers the grid as the low centred on a grid point does
+    BOOST_CHECK_CLOSE(r.cyclones[0].size_km2, nx * ny * 625.0, 1e-6);
+    BOOST_CHECK_EQUAL(r.mask(nx / 2 - 1, ny / 2), 1.0);
+    BOOST_CHECK_EQUAL(r.mask(nx / 2, ny / 2), 1.0);
+    BOOST_CHECK_EQUAL(r.mask(5, 5), 1.0);
+  }
+}
+
 // Missing values (NaN) must not disturb the order in which the valid cells are processed
 
 BOOST_AUTO_TEST_CASE(cyclones_synthetic_low_with_missing_values)
