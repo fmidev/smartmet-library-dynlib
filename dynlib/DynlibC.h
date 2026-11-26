@@ -41,6 +41,10 @@ extern "C"
 // ----------------------------------------------------------------------
 
 // Jenkner et al. (2010) max-gradient front detection.
+// Sets the upstream module flag grid_cyclic_ew (nonzero: periodic east-west grid). Module
+// state: set it under the Fortran lock before a detection and reset it to 0 afterwards.
+void dynlib_set_grid_cyclic_ew(int32_t cyclic);
+
 void dynlib_detect_fronts_maxgrad(int32_t nx, int32_t ny, int32_t no, int32_t nf,
                                   const double* field, const double* u, const double* v,
                                   const double* dx, const double* dy,

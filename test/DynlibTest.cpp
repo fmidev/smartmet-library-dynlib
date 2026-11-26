@@ -1215,3 +1215,134 @@ BOOST_AUTO_TEST_CASE(latlon_grid_spacing_north_to_south)
   // Rows nearer to the equator are wider
   BOOST_CHECK(dx(0, 9) > dx(0, 0));
 }
+
+// ---------------------------------------------------------------------------
+// Global grids (cyclic east-west)
+// ---------------------------------------------------------------------------
+
+namespace
+{
+// A zonal front around the whole globe on a 1 degree grid, rows from 20N to 70N. The front
+// wanders in latitude so that it crosses the seam between the last and the first column at
+// an angle.
+struct GlobalFront
+{
+  static constexpr int nx = 360;
+  static constexpr int ny = 51;
+  Fmi::Matrix<double> field{nx, ny};
+  Fmi::Matrix<double> u{nx, ny};
+  Fmi::Matrix<double> v{nx, ny};
+  Fmi::Matrix<double> dx;
+  Fmi::Matrix<double> dy;
+
+  GlobalFront()
+  {
+    for (int j = 0; j < ny; ++j)
+      for (int i = 0; i < nx; ++i)
+      {
+        const double lat = 20.0 + j;
+        const double lat0 = 45.0 + 5.0 * std::sin(2 * M_PI * (i + 20) / nx);
+        field(i, j) = 280.0 - 5.0 * std::tanh((lat - lat0) / 3.0);
+        u(i, j) = 15.0;
+        v(i, j) = 0.0;
+      }
+    Fmi::Dynlib::latLonDoubleGridSpacing(nx, ny, 20.0, 1.0, dx, dy);
+  }
+};
+
+// Does a single line have points in both edge columns (it crosses the seam)?
+bool lineCrossesSeam(const std::vector<Fmi::Dynlib::FrontLine>& lines, int nx)
+{
+  for (const auto& l : lines)
+  {
+    bool west = false, east = false;
+    for (const auto& p : l.points)
+    {
+      west = west || (p.i < 1.0);
+      east = east || (p.i > nx - 2.0);
+    }
+    if (west && east)
+      return true;
+  }
+  return false;
+}
+
+std::size_t edgePoints(const std::vector<Fmi::Dynlib::FrontLine>& lines, int nx, bool finite)
+{
+  std::size_t n = 0;
+  for (const auto& l : lines)
+    for (const auto& p : l.points)
+      if ((p.i < 1.0 || p.i > nx - 2.0) && (!finite || std::isfinite(p.value)))
+        ++n;
+  return n;
+}
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(global_grid_is_cyclic)
+{
+  BOOST_CHECK(Fmi::Dynlib::isCyclicEastWest(360, 1.0));
+  BOOST_CHECK(Fmi::Dynlib::isCyclicEastWest(1440, 0.25));
+  BOOST_CHECK(Fmi::Dynlib::isCyclicEastWest(3600, static_cast<float>(0.1)));
+  BOOST_CHECK(!Fmi::Dynlib::isCyclicEastWest(361, 1.0));
+  BOOST_CHECK(!Fmi::Dynlib::isCyclicEastWest(100, 1.0));
+}
+
+// Without the cyclic flag the derivatives are NaN in the first and last columns and the front
+// ends before the seam; with it the front continues across the seam
+
+BOOST_AUTO_TEST_CASE(fronts_maxgrad_across_the_seam)
+{
+  BOOST_TEST_MESSAGE("+ [detectFrontsMaxGrad: global grid, front crossing the seam]");
+  const GlobalFront g;
+  Fmi::Dynlib::FrontOptions opts;
+  opts.smoothing_passes = 1;
+
+  const auto cut = Fmi::Dynlib::detectFrontsMaxGrad(g.field, g.u, g.v, g.dx, g.dy, opts);
+  BOOST_TEST_MESSAGE("  not cyclic: " << cut.size() << " lines, " << totalPoints(cut)
+                                      << " points, " << edgePoints(cut, g.nx, false)
+                                      << " in the edge columns");
+  BOOST_REQUIRE(!cut.empty());
+  BOOST_CHECK(!lineCrossesSeam(cut, g.nx));
+  BOOST_CHECK_EQUAL(edgePoints(cut, g.nx, false), 0U);
+
+  opts.cyclic_ew = true;
+  const auto lines = Fmi::Dynlib::detectFrontsMaxGrad(g.field, g.u, g.v, g.dx, g.dy, opts);
+  BOOST_TEST_MESSAGE("  cyclic: " << lines.size() << " lines, " << totalPoints(lines)
+                                  << " points, " << edgePoints(lines, g.nx, true)
+                                  << " finite in the edge columns");
+  BOOST_CHECK(lineCrossesSeam(lines, g.nx));
+  BOOST_CHECK(edgePoints(lines, g.nx, true) > 0U);
+  BOOST_CHECK_EQUAL(edgePoints(lines, g.nx, true), edgePoints(lines, g.nx, false));
+
+  // The flag is reset after the call
+  const auto again = Fmi::Dynlib::detectFrontsMaxGrad(g.field, g.u, g.v, g.dx, g.dy, {});
+  BOOST_CHECK(!lineCrossesSeam(again, g.nx));
+}
+
+// Rossby wave breaking: the edge columns are tested only on a cyclic grid
+
+BOOST_AUTO_TEST_CASE(rwb_grad_rev_edge_columns_on_global_grid)
+{
+  BOOST_TEST_MESSAGE("+ [detectRossbyWaveBreakingGradRev: global grid edge columns]");
+  const GlobalFront g;
+  std::vector<double> lats(g.ny);
+  for (int j = 0; j < g.ny; ++j)
+    lats[j] = 20.0 + j;
+
+  Fmi::Dynlib::RwbOptions opts;
+  const auto cut = Fmi::Dynlib::detectRossbyWaveBreakingGradRev(g.field, lats, g.dx, g.dy, opts);
+  opts.cyclic_ew = true;
+  const auto all = Fmi::Dynlib::detectRossbyWaveBreakingGradRev(g.field, lats, g.dx, g.dy, opts);
+
+  double cut_edges = 0, all_edges = 0;
+  for (int j = 1; j < g.ny - 1; ++j)
+  {
+    cut_edges += cut.tested(0, j) + cut.tested(g.nx - 1, j);
+    all_edges += all.tested(0, j) + all.tested(g.nx - 1, j);
+    BOOST_CHECK(std::isfinite(all.anticyclonic_dfield_dy(0, j)));
+    BOOST_CHECK(std::isfinite(all.cyclonic_dfield_dy(g.nx - 1, j)));
+  }
+  BOOST_TEST_MESSAGE("  tested edge cells: not cyclic " << cut_edges << ", cyclic " << all_edges);
+  BOOST_CHECK_EQUAL(cut_edges, 0.0);
+  BOOST_CHECK_EQUAL(all_edges, 2.0 * (g.ny - 2));
+}

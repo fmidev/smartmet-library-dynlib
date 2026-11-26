@@ -28,6 +28,17 @@ std::mutex& fortran_mutex()
   return mutex;
 }
 
+// Sets the upstream grid_cyclic_ew flag for one detection and resets it afterwards, so that
+// a periodic grid does not leak into the next call. Construct it while holding fortran_mutex.
+class CyclicEastWest
+{
+ public:
+  explicit CyclicEastWest(bool cyclic) { dynlib_set_grid_cyclic_ew(cyclic ? 1 : 0); }
+  ~CyclicEastWest() { dynlib_set_grid_cyclic_ew(0); }
+  CyclicEastWest(const CyclicEastWest&) = delete;
+  CyclicEastWest& operator=(const CyclicEastWest&) = delete;
+};
+
 // The size of the point work array of upstream line_locate (nn in detect_lines.f90)
 constexpr std::size_t kUpstreamMaxLinePoints = 30000;
 
@@ -178,6 +189,7 @@ std::vector<FrontLine> detectFrontsMaxGrad(const Fmi::Matrix<double>& field,
 
   {
     const std::scoped_lock lock(fortran_mutex());
+    const CyclicEastWest cyclic(options.cyclic_ew);
     dynlib_detect_fronts_maxgrad(nx, ny, no, nf,
                                  &field(0, 0), &u(0, 0), &v(0, 0),
                                  &dx(0, 0), &dy(0, 0),
@@ -209,6 +221,7 @@ std::vector<FrontLine> detectFrontsMaxCurv(const Fmi::Matrix<double>& field,
 
   {
     const std::scoped_lock lock(fortran_mutex());
+    const CyclicEastWest cyclic(options.cyclic_ew);
     dynlib_detect_fronts_maxcurv(nx, ny, no, nf,
                                  &field(0, 0), &u(0, 0), &v(0, 0),
                                  &dx(0, 0), &dy(0, 0),
@@ -251,6 +264,7 @@ std::vector<LineFeature> runLineDetector(int32_t kind_code,
   std::vector<double> off(static_cast<std::size_t>(nf));
 
   std::unique_lock<std::mutex> lock(fortran_mutex());
+  dynlib_set_grid_cyclic_ew(options.cyclic_ew ? 1 : 0);
   if (jet_axes)
   {
     const int32_t variant = (kind_code == 4 ? 1 : 0);
@@ -262,6 +276,7 @@ std::vector<LineFeature> runLineDetector(int32_t kind_code,
     dynlib_detect_lines(kind_code, nx, ny, no, nf,
                         &u(0, 0), &v(0, 0), &dx(0, 0), &dy(0, 0),
                         pts.data(), off.data(), options.smoothing_passes);
+  dynlib_set_grid_cyclic_ew(0);
   lock.unlock();
 
   return decodeLines(off.data(), pts.data(), nf, no, options.max_lines);
@@ -359,6 +374,7 @@ RwbResult detectRossbyWaveBreakingGradRev(const Fmi::Matrix<double>& field,
 
   {
     const std::scoped_lock lock(fortran_mutex());
+    const CyclicEastWest cyclic(options.cyclic_ew);
     dynlib_detect_rwb_grad_rev(nx, ny,
                                &field(0, 0), mask_ptr, latitudes.data(),
                                options.ddy_thres,
@@ -639,7 +655,8 @@ BlobResult detectPrecipitationBlobs(const Fmi::Matrix<double>& precip,
 
 Fmi::Matrix<double> blockingIndicator(const Fmi::Matrix<double>& field,
                                       const Fmi::Matrix<double>& dx,
-                                      const Fmi::Matrix<double>& dy)
+                                      const Fmi::Matrix<double>& dy,
+                                      bool cyclic_ew)
 {
   const Fmi::Matrix<double>* peers[] = {&dx, &dy};
   const char* names[] = {"dx", "dy"};
@@ -648,6 +665,7 @@ Fmi::Matrix<double> blockingIndicator(const Fmi::Matrix<double>& field,
   Fmi::Matrix<double> out(nx, ny);
   {
     const std::scoped_lock lock(fortran_mutex());
+    const CyclicEastWest cyclic(cyclic_ew);
     dynlib_block_indicator(nx, ny,
                            &field(0, 0), &dx(0, 0), &dy(0, 0),
                            &out(0, 0));
@@ -658,6 +676,13 @@ Fmi::Matrix<double> blockingIndicator(const Fmi::Matrix<double>& field,
 // ---------------------------------------------------------------------------
 // Grid helpers
 // ---------------------------------------------------------------------------
+
+bool isCyclicEastWest(std::size_t nx, double dlon)
+{
+  // The step is often a rounded float (0.1, 1/12): allow a small relative error in the total
+  const double span = static_cast<double>(nx) * std::abs(dlon);
+  return nx >= 3 && std::abs(span - 360.0) < 1e-5 * 360.0;
+}
 
 void latLonDoubleGridSpacing(std::size_t nx,
                              std::size_t ny,

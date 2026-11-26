@@ -71,6 +71,12 @@ struct FrontOptions
   // 1-2-1 smoothing passes on field + wind before detection. Negative
   // preserves upstream default.
   int smoothing_passes = -1;
+
+  // The grid is periodic east-west (a global longitude grid whose last column is followed by
+  // the first one, see isCyclicEastWest): derivatives, smoothing and line tracking wrap at the
+  // seam. Otherwise the first and last columns have no derivatives and lines end before them.
+  // A line crossing the seam continues from column width() - 1 to column 0.
+  bool cyclic_ew = false;
 };
 
 struct LineOptions
@@ -78,6 +84,12 @@ struct LineOptions
   std::size_t max_points = 10000;
   std::size_t max_lines = 500;
   int smoothing_passes = -1;
+
+  // The grid is periodic east-west (a global longitude grid whose last column is followed by
+  // the first one, see isCyclicEastWest): derivatives, smoothing and line tracking wrap at the
+  // seam. Otherwise the first and last columns have no derivatives and lines end before them.
+  // A line crossing the seam continues from column width() - 1 to column 0.
+  bool cyclic_ew = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -165,6 +177,10 @@ struct RwbOptions
   // "significant" only when -d(field)/dy > ddy_thres. Must be >= 0. A
   // zero threshold flags every negative y-gradient as significant.
   double ddy_thres = 0.0;
+
+  // The grid is periodic east-west (see FrontOptions::cyclic_ew): the first and last columns
+  // are tested as well
+  bool cyclic_ew = false;
 };
 
 // Per-cell outputs of the gradient-reversal RWB detector. All seven
@@ -283,13 +299,19 @@ BlobResult detectPrecipitationBlobs(const Fmi::Matrix<double>& precip,
 // Returns a field of the same shape as the input. Positive entries
 // mark candidate blocks. Typical input: 500 hPa geopotential or PV on
 // 330 K. Downstream consumers threshold / contour as desired.
+// cyclic_ew: the grid is periodic east-west (see FrontOptions::cyclic_ew).
 Fmi::Matrix<double> blockingIndicator(const Fmi::Matrix<double>& field,
                                       const Fmi::Matrix<double>& dx,
-                                      const Fmi::Matrix<double>& dy);
+                                      const Fmi::Matrix<double>& dy,
+                                      bool cyclic_ew = false);
 
 // ---------------------------------------------------------------------------
 // Grid helpers
 // ---------------------------------------------------------------------------
+
+// True when nx columns with the longitude step dlon (degrees) cover exactly 360 degrees, i.e.
+// the column after the last one is the first one again: a grid for which cyclic_ew is set.
+bool isCyclicEastWest(std::size_t nx, double dlon);
 
 // Build a double-grid-spacing matrix for a regular WGS84 lon/lat grid.
 // lon0, lat0 are the grid origin, dlon and dlat the spacing in degrees.

@@ -39,8 +39,22 @@ module dynlib_wrapper
   public :: dynlib_detect_rwb_grad_rev_c
   public :: dynlib_detect_cyclones_c
   public :: dynlib_detect_blobs_c
+  public :: dynlib_set_grid_cyclic_ew_c
 
 contains
+
+  ! -------------------------------------------------------------------
+  ! Set the upstream module flag grid_cyclic_ew (nonzero = the grid is
+  ! periodic east-west: derivatives, smoothing and line tracking wrap
+  ! from the last column to the first). Module state like the thresholds:
+  ! the C++ caller sets it before each detection under the same lock and
+  ! resets it to 0 afterwards.
+  ! -------------------------------------------------------------------
+  subroutine dynlib_set_grid_cyclic_ew_c(cyclic) bind(c, name="dynlib_set_grid_cyclic_ew")
+    use config, only: grid_cyclic_ew
+    integer(c_int), value, intent(in) :: cyclic
+    grid_cyclic_ew = (cyclic /= 0_c_int)
+  end subroutine dynlib_set_grid_cyclic_ew_c
 
   ! -------------------------------------------------------------------
   ! Internal helper: set thresholds / smoothing from caller. A negative
