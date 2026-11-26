@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace Fmi
@@ -60,9 +61,10 @@ struct FrontOptions
   std::size_t max_points_per_type = 10000;
   std::size_t max_lines_per_type = 500;
 
-  // Frontal intensity threshold in the input field's native units.
-  // Negative preserves upstream default.
-  double intensity_threshold = -1.0;
+  // Frontal intensity threshold in the input field's native units. The
+  // maxcurv method needs a negative value (upstream default -2e-11) and
+  // maxgrad a positive one. NaN preserves the upstream default.
+  double intensity_threshold = std::numeric_limits<double>::quiet_NaN();
 
   // Speed threshold in m/s separating warm / stationary / cold.
   // Negative preserves upstream default.

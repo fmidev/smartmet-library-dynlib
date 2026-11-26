@@ -89,6 +89,7 @@ contains
   ! value means "keep the upstream default".
   ! -------------------------------------------------------------------
   subroutine apply_config(frint_thres, frspd_thres, nsmooth_in)
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
     use kind,   only: nr, ni
     use config, only: frint_thres_cfg => frint_thres, &
                       frspd_thres_cfg => frspd_thres, &
@@ -98,8 +99,10 @@ contains
 
     ! Upstream defaults from dynlib's config.f90. Reset on every call
     ! so that a previous caller's override does not leak state into
-    ! the current detection. Callers pass -1 to keep the default;
-    ! non-negative values override.
+    ! the current detection. The front intensity threshold is negative
+    ! for the maxcurv method, hence NaN keeps its default and any other
+    ! value overrides. For the others callers pass -1 to keep the
+    ! default; non-negative values override.
     real(kind=nr), parameter :: default_frint = -2.0e-11_nr
     real(kind=nr), parameter :: default_frspd = 1.5_nr
     integer(ni),   parameter :: default_nsmooth = 2_ni
@@ -108,7 +111,7 @@ contains
     frspd_thres_cfg = default_frspd
     nsmooth         = default_nsmooth
 
-    if (frint_thres >= 0.0_c_double) frint_thres_cfg = real(frint_thres, nr)
+    if (.not. ieee_is_nan(frint_thres)) frint_thres_cfg = real(frint_thres, nr)
     if (frspd_thres >= 0.0_c_double) frspd_thres_cfg = real(frspd_thres, nr)
     if (nsmooth_in  >= 0_c_int)      nsmooth         = int(nsmooth_in,  ni)
   end subroutine apply_config

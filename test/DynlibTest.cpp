@@ -284,6 +284,28 @@ BOOST_AUTO_TEST_CASE(fronts_maxcurv_synthetic_step)
   }
 }
 
+BOOST_AUTO_TEST_CASE(fronts_maxcurv_negative_intensity_threshold)
+{
+  BOOST_TEST_MESSAGE("+ [detectFrontsMaxCurv: a negative intensity threshold is applied]");
+  const int n = 80;
+  const auto field = syntheticFrontField(n, n);
+  const auto u = uniform(n, n, 15.0);
+  const auto v = uniform(n, n, 0.0);
+  const auto dx = regularGridSpacing(n, n);
+  const auto dy = regularGridSpacing(n, n);
+
+  Fmi::Dynlib::FrontOptions opts;
+  opts.smoothing_passes = 1;
+  const auto lines = Fmi::Dynlib::detectFrontsMaxCurv(field, u, v, dx, dy, opts);
+  BOOST_TEST_MESSAGE("  default threshold: " << totalPoints(lines) << " points");
+  BOOST_REQUIRE(!lines.empty());
+
+  // The front intensity must be below the threshold, a strongly negative one rejects all
+  opts.intensity_threshold = -1.0e6;
+  const auto none = Fmi::Dynlib::detectFrontsMaxCurv(field, u, v, dx, dy, opts);
+  BOOST_CHECK_EQUAL(totalPoints(none), 0u);
+}
+
 // ---------------------------------------------------------------------------
 // Jet axes
 // ---------------------------------------------------------------------------

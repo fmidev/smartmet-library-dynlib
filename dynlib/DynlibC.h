@@ -58,6 +58,8 @@ void dynlib_detect_fronts_maxgrad(int32_t nx, int32_t ny, int32_t no, int32_t nf
                                   double frint_thres, double frspd_thres,
                                   int32_t nsmooth);
 
+// frint_thres NaN keeps the upstream default, frspd_thres and nsmooth negative keep theirs.
+
 // Berry et al. (2007) max-curvature front detection. Same API shape.
 void dynlib_detect_fronts_maxcurv(int32_t nx, int32_t ny, int32_t no, int32_t nf,
                                   const double* field, const double* u, const double* v,
