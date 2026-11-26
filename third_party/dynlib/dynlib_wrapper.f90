@@ -40,6 +40,8 @@ module dynlib_wrapper
   public :: dynlib_detect_cyclones_c
   public :: dynlib_detect_blobs_c
   public :: dynlib_set_grid_cyclic_ew_c
+  public :: dynlib_set_line_point_limit_c
+  public :: dynlib_line_points_over_c
 
 contains
 
@@ -55,6 +57,32 @@ contains
     integer(c_int), value, intent(in) :: cyclic
     grid_cyclic_ew = (cyclic /= 0_c_int)
   end subroutine dynlib_set_grid_cyclic_ew_c
+
+  ! -------------------------------------------------------------------
+  ! Set the most candidate points line_locate / maxline_locate join into
+  ! lines (config linejoin_max_points, a local change: linejoin needs
+  ! about 28 * n^2 bytes). A limit <= 0 means no limit. Resets the count
+  ! of points over the limit, which dynlib_line_points_over returns after
+  ! the detection (0 = within the limit; otherwise the largest count, and
+  ! the level was skipped).
+  ! -------------------------------------------------------------------
+  subroutine dynlib_set_line_point_limit_c(limit) bind(c, name="dynlib_set_line_point_limit")
+    use kind,   only: ni
+    use config, only: linejoin_max_points, linejoin_points_over
+    integer(c_int), value, intent(in) :: limit
+    if (limit > 0_c_int) then
+      linejoin_max_points = int(limit, ni)
+    else
+      linejoin_max_points = huge(1_ni)
+    end if
+    linejoin_points_over = 0_ni
+  end subroutine dynlib_set_line_point_limit_c
+
+  function dynlib_line_points_over_c() result(count) bind(c, name="dynlib_line_points_over")
+    use config, only: linejoin_points_over
+    integer(c_int) :: count
+    count = int(linejoin_points_over, c_int)
+  end function dynlib_line_points_over_c
 
   ! -------------------------------------------------------------------
   ! Internal helper: set thresholds / smoothing from caller. A negative

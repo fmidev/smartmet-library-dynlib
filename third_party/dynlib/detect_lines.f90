@@ -39,6 +39,12 @@ contains
        !
        ! find fronts
        call find_zeroloc(lnloc(k,:,:), nx,ny,nn, zeroloc,zerocnt)
+       !
+       ! Local change: too many points to join, see linejoin_max_points
+       if (zerocnt > linejoin_max_points) then
+          linejoin_points_over = max(linejoin_points_over, zerocnt)
+          cycle
+       end if
        ! 
        ! searchrad is in grid point indexes, as zero locations are found at grid
        ! resolution, hence the number of neighbours for a given searchrad does not

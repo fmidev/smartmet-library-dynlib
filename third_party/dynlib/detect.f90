@@ -1418,6 +1418,12 @@ contains
     !
     do k = 1_ni,nz
        !
+       ! Local change: too many points to join, see linejoin_max_points
+       if (maxcnt(k) > linejoin_max_points) then
+          linejoin_points_over = max(linejoin_points_over, maxcnt(k))
+          cycle
+       end if
+       !
        ! searchrad is in grid point indexes, as zero locations are found at grid
        ! resolution, hence the number of neighbours for a given searchrad does not
        ! depend on location within the grid

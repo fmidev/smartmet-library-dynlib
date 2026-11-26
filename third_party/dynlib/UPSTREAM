@@ -48,6 +48,14 @@ The files are verbatim copies of the upstream snapshot except for:
                     detect_lines.f90 line_locate). Every call wrote them to
                     standard output. Error messages before stop are kept.
 
+  config.f90,       Limit of candidate points joined into lines: new config
+  detect.f90,       variables linejoin_max_points (default huge, i.e. no
+  detect_lines.f90  limit) and linejoin_points_over. line_locate and
+                    maxline_locate skip a level with more points than the
+                    limit (linejoin allocates n x n arrays, about 28 * n^2
+                    bytes, and recurses n deep) and store the largest such
+                    count; the C++ wrapper sets the limit and throws.
+
 The ISO_C_BINDING shim (dynlib_wrapper.f90) and all C/C++ wrapper code under
 ../../dynlib/ are not part of upstream.
 

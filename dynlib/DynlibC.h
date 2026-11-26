@@ -45,6 +45,12 @@ extern "C"
 // state: set it under the Fortran lock before a detection and reset it to 0 afterwards.
 void dynlib_set_grid_cyclic_ew(int32_t cyclic);
 
+// Sets the most candidate points the line detectors join into lines (<= 0: no limit) and resets
+// the count returned by dynlib_line_points_over: 0 when every level was within the limit,
+// otherwise the largest candidate point count (the level was skipped). Module state like above.
+void dynlib_set_line_point_limit(int32_t limit);
+int32_t dynlib_line_points_over(void);
+
 void dynlib_detect_fronts_maxgrad(int32_t nx, int32_t ny, int32_t no, int32_t nf,
                                   const double* field, const double* u, const double* v,
                                   const double* dx, const double* dy,

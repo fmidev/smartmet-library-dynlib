@@ -1346,3 +1346,74 @@ BOOST_AUTO_TEST_CASE(rwb_grad_rev_edge_columns_on_global_grid)
   BOOST_CHECK_EQUAL(cut_edges, 0.0);
   BOOST_CHECK_EQUAL(all_edges, 2.0 * (g.ny - 2));
 }
+
+// ---------------------------------------------------------------------------
+// Limit of candidate points joined into lines
+// ---------------------------------------------------------------------------
+
+namespace
+{
+// The message of the std::runtime_error thrown by function, empty if none
+template <typename Function>
+std::string runtimeError(Function&& function)
+{
+  try
+  {
+    function();
+  }
+  catch (const std::runtime_error& e)
+  {
+    return e.what();
+  }
+  return "";
+}
+}  // namespace
+
+// Upstream joins all candidate points with n x n work arrays (28 * n^2 bytes) and a recursion
+// n deep: more points than max_candidate_points must throw instead
+
+BOOST_AUTO_TEST_CASE(line_detection_candidate_point_limit)
+{
+  BOOST_TEST_MESSAGE("+ [line detectors: more candidate points than max_candidate_points]");
+
+  const int n = 80;
+  const auto field = syntheticFrontField(n, n);
+  const auto u = uniform(n, n, 15.0);
+  const auto v = uniform(n, n, 0.0);
+  const auto dx = regularGridSpacing(n, n);
+  const auto dy = regularGridSpacing(n, n);
+
+  // Fronts (zero points, line_locate)
+  Fmi::Dynlib::FrontOptions fopts;
+  fopts.smoothing_passes = 1;
+  BOOST_REQUIRE(totalPoints(Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, fopts)) > 10U);
+  fopts.max_candidate_points = 10;
+  std::string error =
+      runtimeError([&]() { Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, fopts); });
+  BOOST_TEST_MESSAGE("  fronts: " << error);
+  BOOST_CHECK(error.rfind("Too many candidate points for line detection: ", 0) == 0);
+  BOOST_CHECK(error.size() > 4 && error.substr(error.size() - 5) == " > 10");
+  error = runtimeError([&]() { Fmi::Dynlib::detectFrontsMaxCurv(field, u, v, dx, dy, fopts); });
+  BOOST_CHECK(error.rfind("Too many candidate points for line detection: ", 0) == 0);
+
+  // Convergence lines (maximum points, maxline_locate)
+  Fmi::Matrix<double> uc(n, n);
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i)
+      uc(i, j) = (i < n / 2 ? 10.0 : -10.0);
+  Fmi::Dynlib::LineOptions lopts;
+  lopts.smoothing_passes = 2;
+  const auto lines = Fmi::Dynlib::detectConvergenceLines(uc, v, dx, dy, lopts);
+  BOOST_TEST_MESSAGE("  convergence lines without a limit: " << totalPoints(lines) << " points");
+  lopts.max_candidate_points = 5;
+  error = runtimeError([&]() { Fmi::Dynlib::detectConvergenceLines(uc, v, dx, dy, lopts); });
+  BOOST_TEST_MESSAGE("  convergence lines: " << error);
+  BOOST_CHECK(error.rfind("Too many candidate points for line detection: ", 0) == 0);
+
+  // The limit is reset after the call
+  lopts.max_candidate_points = Fmi::Dynlib::LineOptions().max_candidate_points;
+  BOOST_CHECK_EQUAL(totalPoints(Fmi::Dynlib::detectConvergenceLines(uc, v, dx, dy, lopts)),
+                    totalPoints(lines));
+  fopts.max_candidate_points = 0;
+  BOOST_CHECK(totalPoints(Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, fopts)) > 10U);
+}

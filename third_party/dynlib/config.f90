@@ -34,6 +34,12 @@ module config
     &                 block_dj = 30, &  ! 15 deg latitude at ERAI resolution
     &                 block_di = 15     ! 7.5 deg longitude at ERAI resolution
   !
+  ! Local change: the most candidate points line_locate and maxline_locate join into lines
+  ! (linejoin allocates cnt x cnt arrays and recurses once per point). With more points the
+  ! level is skipped and the largest such count is stored in linejoin_points_over.
+  integer(kind=ni) :: linejoin_max_points = huge(1_ni), &
+    &                 linejoin_points_over = 0_ni
+  !
 contains
   !
   !@ Dummy subroutine for f2py to keep this module in the dynfor python library, parameter/variable-only modules

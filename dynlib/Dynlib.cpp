@@ -39,6 +39,32 @@ class CyclicEastWest
   CyclicEastWest& operator=(const CyclicEastWest&) = delete;
 };
 
+// Sets the limit of candidate points joined into lines for one detection and resets it
+// afterwards. Construct it while holding fortran_mutex, and call check() after the detection.
+class LinePointLimit
+{
+ public:
+  explicit LinePointLimit(std::size_t limit) : itsLimit(limit)
+  {
+    dynlib_set_line_point_limit(static_cast<int32_t>(
+        std::min(limit, static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))));
+  }
+  ~LinePointLimit() { dynlib_set_line_point_limit(0); }
+  LinePointLimit(const LinePointLimit&) = delete;
+  LinePointLimit& operator=(const LinePointLimit&) = delete;
+
+  void check() const
+  {
+    const int32_t count = dynlib_line_points_over();
+    if (count > 0)
+      throw std::runtime_error("Too many candidate points for line detection: " +
+                               std::to_string(count) + " > " + std::to_string(itsLimit));
+  }
+
+ private:
+  std::size_t itsLimit;
+};
+
 // The size of the point work array of upstream line_locate (nn in detect_lines.f90)
 constexpr std::size_t kUpstreamMaxLinePoints = 30000;
 
@@ -190,6 +216,7 @@ std::vector<FrontLine> detectFrontsMaxGrad(const Fmi::Matrix<double>& field,
   {
     const std::scoped_lock lock(fortran_mutex());
     const CyclicEastWest cyclic(options.cyclic_ew);
+    const LinePointLimit limit(options.max_candidate_points);
     dynlib_detect_fronts_maxgrad(nx, ny, no, nf,
                                  &field(0, 0), &u(0, 0), &v(0, 0),
                                  &dx(0, 0), &dy(0, 0),
@@ -197,6 +224,7 @@ std::vector<FrontLine> detectFrontsMaxGrad(const Fmi::Matrix<double>& field,
                                  options.intensity_threshold,
                                  options.speed_threshold,
                                  options.smoothing_passes);
+    limit.check();
   }
 
   return decodeTypedFronts(off.data(), pts.data(), nf, no, options.max_lines_per_type);
@@ -222,6 +250,7 @@ std::vector<FrontLine> detectFrontsMaxCurv(const Fmi::Matrix<double>& field,
   {
     const std::scoped_lock lock(fortran_mutex());
     const CyclicEastWest cyclic(options.cyclic_ew);
+    const LinePointLimit limit(options.max_candidate_points);
     dynlib_detect_fronts_maxcurv(nx, ny, no, nf,
                                  &field(0, 0), &u(0, 0), &v(0, 0),
                                  &dx(0, 0), &dy(0, 0),
@@ -229,6 +258,7 @@ std::vector<FrontLine> detectFrontsMaxCurv(const Fmi::Matrix<double>& field,
                                  options.intensity_threshold,
                                  options.speed_threshold,
                                  options.smoothing_passes);
+    limit.check();
   }
 
   return decodeTypedFronts(off.data(), pts.data(), nf, no, options.max_lines_per_type);
@@ -263,21 +293,23 @@ std::vector<LineFeature> runLineDetector(int32_t kind_code,
   std::vector<double> pts(static_cast<std::size_t>(no) * 3);
   std::vector<double> off(static_cast<std::size_t>(nf));
 
-  std::unique_lock<std::mutex> lock(fortran_mutex());
-  dynlib_set_grid_cyclic_ew(options.cyclic_ew ? 1 : 0);
-  if (jet_axes)
   {
-    const int32_t variant = (kind_code == 4 ? 1 : 0);
-    dynlib_detect_jet_axes(variant, nx, ny, no, nf,
-                           &u(0, 0), &v(0, 0), &dx(0, 0), &dy(0, 0),
-                           pts.data(), off.data(), options.smoothing_passes);
+    const std::scoped_lock lock(fortran_mutex());
+    const CyclicEastWest cyclic(options.cyclic_ew);
+    const LinePointLimit limit(options.max_candidate_points);
+    if (jet_axes)
+    {
+      const int32_t variant = (kind_code == 4 ? 1 : 0);
+      dynlib_detect_jet_axes(variant, nx, ny, no, nf,
+                             &u(0, 0), &v(0, 0), &dx(0, 0), &dy(0, 0),
+                             pts.data(), off.data(), options.smoothing_passes);
+    }
+    else
+      dynlib_detect_lines(kind_code, nx, ny, no, nf,
+                          &u(0, 0), &v(0, 0), &dx(0, 0), &dy(0, 0),
+                          pts.data(), off.data(), options.smoothing_passes);
+    limit.check();
   }
-  else
-    dynlib_detect_lines(kind_code, nx, ny, no, nf,
-                        &u(0, 0), &v(0, 0), &dx(0, 0), &dy(0, 0),
-                        pts.data(), off.data(), options.smoothing_passes);
-  dynlib_set_grid_cyclic_ew(0);
-  lock.unlock();
 
   return decodeLines(off.data(), pts.data(), nf, no, options.max_lines);
 }

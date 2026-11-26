@@ -77,6 +77,12 @@ struct FrontOptions
   // seam. Otherwise the first and last columns have no derivatives and lines end before them.
   // A line crossing the seam continues from column width() - 1 to column 0.
   bool cyclic_ew = false;
+
+  // The most candidate points (zero or maximum points of the line criterion) joined into
+  // lines. Joining n points needs about 28 * n^2 bytes and recursion n deep, so more points
+  // throw std::runtime_error instead of exhausting memory or stack. The default 6000 keeps
+  // the work arrays near 1 GB; 0 means no limit.
+  std::size_t max_candidate_points = 6000;
 };
 
 struct LineOptions
@@ -90,6 +96,12 @@ struct LineOptions
   // seam. Otherwise the first and last columns have no derivatives and lines end before them.
   // A line crossing the seam continues from column width() - 1 to column 0.
   bool cyclic_ew = false;
+
+  // The most candidate points (zero or maximum points of the line criterion) joined into
+  // lines. Joining n points needs about 28 * n^2 bytes and recursion n deep, so more points
+  // throw std::runtime_error instead of exhausting memory or stack. The default 6000 keeps
+  // the work arrays near 1 GB; 0 means no limit.
+  std::size_t max_candidate_points = 6000;
 };
 
 // ---------------------------------------------------------------------------
