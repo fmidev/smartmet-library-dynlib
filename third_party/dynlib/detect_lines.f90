@@ -36,7 +36,6 @@ contains
     ! -----------------------------------------------------------------
     !
     do k = 1_ni,nz
-       write(*,'(I5,A4,I5,A)', advance='no') k, 'of', nz, cr
        !
        ! find fronts
        call find_zeroloc(lnloc(k,:,:), nx,ny,nn, zeroloc,zerocnt)

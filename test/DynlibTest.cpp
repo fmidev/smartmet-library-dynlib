@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <csignal>
+#include <string>
 
 using namespace boost::unit_test;
 
@@ -614,4 +615,98 @@ BOOST_AUTO_TEST_CASE(latlon_grid_spacing_shape_and_positivity)
   BOOST_CHECK(dy(0, 0) > 0.0);
   // dx should shrink at higher latitudes (larger j in this setup).
   BOOST_CHECK(dx(0, 0) > dx(0, 9));
+}
+
+// ---------------------------------------------------------------------------
+// Standard output
+// ---------------------------------------------------------------------------
+
+namespace
+{
+// Run a function in a child process with its standard output going to a pipe, and return what
+// it wrote. The child ends with exit() so that the Fortran runtime flushes its buffered units.
+template <typename Function>
+std::string stdoutInChild(Function&& function)
+{
+  fflush(nullptr);
+  int fds[2];
+  if (pipe(fds) != 0)
+    return "pipe failed";
+  const pid_t pid = fork();
+  if (pid < 0)
+    return "fork failed";
+  if (pid == 0)
+  {
+    close(fds[0]);
+    dup2(fds[1], STDOUT_FILENO);
+    close(fds[1]);
+    alarm(120);  // never hang the suite
+    try
+    {
+      function();
+    }
+    catch (...)
+    {
+    }
+    fflush(nullptr);
+    exit(0);
+  }
+  close(fds[1]);
+  std::string output;
+  char buffer[4096];
+  ssize_t n;
+  while ((n = read(fds[0], buffer, sizeof(buffer))) > 0)
+    output.append(buffer, n);
+  close(fds[0]);
+  int status = 0;
+  waitpid(pid, &status, 0);
+  return output;
+}
+}  // namespace
+
+// The upstream detectors printed 'preparing' and a "k of nz" progress line ending in a carriage
+// return on every call: the output of a program writing its product to stdout got them mixed in
+
+BOOST_AUTO_TEST_CASE(detectors_write_nothing_to_stdout)
+{
+  BOOST_TEST_MESSAGE("+ [all detectors: nothing is written to standard output]");
+
+  const int n = 60;
+  const auto field = syntheticFrontField(n, n);
+  const auto jet = syntheticJetU(n, n, 30.0, 5.0, 60.0);
+  const auto u = uniform(n, n, 15.0);
+  const auto v = uniform(n, n, 0.0);
+  const auto dx = regularGridSpacing(n, n);
+  const auto dy = regularGridSpacing(n, n);
+
+  Fmi::Matrix<double> msl(n, n);
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i)
+    {
+      const double r2 = std::pow(i - n / 2.0, 2) + std::pow(j - n / 2.0, 2);
+      msl(i, j) = 101325.0 - 1500.0 * std::exp(-r2 / 200.0);
+    }
+  const auto oro = uniform(n, n, 0.0);
+  std::vector<double> lons(n), lats(n);
+  for (int i = 0; i < n; ++i)
+    lons[i] = -10.0 + i * 0.5;
+  for (int j = 0; j < n; ++j)
+    lats[j] = 40.0 + j * 0.5;
+
+  const std::string output = stdoutInChild(
+      [&]()
+      {
+        Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy);
+        Fmi::Dynlib::detectFrontsMaxCurv(field, u, v, dx, dy);
+        Fmi::Dynlib::detectJetAxes(jet, v, dx, dy);
+        Fmi::Dynlib::detectJetAxesFFThres(jet, v, dx, dy);
+        Fmi::Dynlib::detectConvergenceLines(jet, v, dx, dy);
+        Fmi::Dynlib::detectDeformationLines(jet, v, dx, dy);
+        Fmi::Dynlib::detectVorticityLines(jet, v, dx, dy);
+        Fmi::Dynlib::blockingIndicator(field, dx, dy);
+        Fmi::Dynlib::detectRossbyWaveBreakingGradRev(field, lats, dx, dy);
+        Fmi::Dynlib::detectCyclonesByContour(msl, oro, lons, lats, dx, dy);
+        Fmi::Dynlib::detectPrecipitationBlobs(field, lons, lats, dx, dy);
+      });
+  BOOST_CHECK_MESSAGE(output.empty(), "standard output: '" << output << "'");
 }

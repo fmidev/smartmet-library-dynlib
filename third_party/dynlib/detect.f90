@@ -804,7 +804,6 @@ contains
     integer(kind=ni) :: i,j,k, ip1,im1
     ! -----------------------------------------------------------------
     !
-    write(*,*) 'preparing'
     !
     ff = sqrt( u(:,:,:)**2_ni + v(:,:,:)**2_ni )
     !
@@ -892,7 +891,6 @@ contains
     integer(kind=ni) :: i,j,k, ip1,im1
     ! -----------------------------------------------------------------
     !
-    write(*,*) 'preparing'
     !
     call smooth_xy(us, nx,ny,nz, u, nsmooth)
     call smooth_xy(vs, nx,ny,nz, v, nsmooth)
@@ -1064,7 +1062,6 @@ contains
     integer(kind=ni) :: typ
     ! -----------------------------------------------------------------
     !
-    write(*,*) 'preparing'
     !
     call smooth_xy(dats, nx,ny,nz, dat, nsmooth)
     call smooth_xy(us, nx,ny,nz, u, nsmooth)
@@ -1190,7 +1187,6 @@ contains
     integer(kind=ni) :: typ
     ! -----------------------------------------------------------------
     !
-    write(*,*) 'preparing'
     !
     call smooth_xy(dats, nx,ny,nz, dat, nsmooth)
     call smooth_xy(us, nx,ny,nz, u, nsmooth)
@@ -1260,7 +1256,6 @@ contains
                  &   absxx(nz,ny,nx), absyy(nz,ny,nx)
     ! -----------------------------------------------------------------
     !
-    write(*,*) 'preparing'
     !
     ! In case of segfaults "double free" on return
     ! comment out the calls to smooth_xy below and use u and v instead of us and vs 
@@ -1317,7 +1312,6 @@ contains
                  &   absxx(nz,ny,nx), absyy(nz,ny,nx)
     ! -----------------------------------------------------------------
     !
-    write(*,*) 'preparing'
     !
     ! In case of segfaults "double free" on return
     ! comment out the calls to smooth_xy below and use u and v instead of us and vs 
@@ -1423,7 +1417,6 @@ contains
     call find_maxloc(dat(:,:,:),thres, nx,ny,nz, nn,  maxloc_(:,:,:),maxcnt(:), dx,dy)
     !
     do k = 1_ni,nz
-       write(*,'(I5,A4,I5,A)', advance='no') k, 'of', nz, cr
        !
        ! searchrad is in grid point indexes, as zero locations are found at grid
        ! resolution, hence the number of neighbours for a given searchrad does not
