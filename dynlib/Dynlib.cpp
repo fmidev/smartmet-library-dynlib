@@ -347,6 +347,19 @@ RwbResult detectRossbyWaveBreakingGradRev(const Fmi::Matrix<double>& field,
                                &out.cyclonic_dfield_dy(0, 0),
                                &out.tested(0, 0));
   }
+
+  // Upstream assumes a zero gradient where it is not defined, but the gradient is NaN on the
+  // first and last row and next to a missing value. The NaN then falls into the cyclonic
+  // branch. Such cells are untested, like the first and last column.
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+      if (std::isnan(out.cyclonic_gradmag(i, j)) || std::isnan(out.cyclonic_dfield_dy(i, j)))
+      {
+        out.cyclonic_flag(i, j) = 0.0;
+        out.cyclonic_gradmag(i, j) = 0.0;
+        out.cyclonic_dfield_dy(i, j) = 0.0;
+        out.tested(i, j) = 0.0;
+      }
   return out;
 }
 

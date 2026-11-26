@@ -452,6 +452,57 @@ BOOST_AUTO_TEST_CASE(rwb_grad_rev_reversed_pv_flags_something)
   BOOST_CHECK(any_flags > 0u);
 }
 
+// The gradient is not defined on the first and last row or next to a missing value. Such cells
+// are untested like the first and last column: all outputs are zero there, not NaN.
+BOOST_AUTO_TEST_CASE(rwb_grad_rev_no_nan_outputs)
+{
+  BOOST_TEST_MESSAGE("+ [detectRossbyWaveBreakingGradRev: undefined gradients are untested]");
+
+  const int nx = 30;
+  const int ny = 30;
+  Fmi::Matrix<double> pv(nx, ny);
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+      pv(i, j) = 1e-6 * (ny - j) + 1e-7 * i;
+  pv(10, 15) = std::numeric_limits<double>::quiet_NaN();
+
+  std::vector<double> lats(ny);
+  for (int j = 0; j < ny; ++j)
+    lats[j] = 30.0 + j * 0.5;
+
+  const auto dx = regularGridSpacing(nx, ny);
+  const auto dy = regularGridSpacing(nx, ny);
+
+  const auto r = Fmi::Dynlib::detectRossbyWaveBreakingGradRev(pv, lats, dx, dy);
+
+  const Fmi::Matrix<double>* fields[] = {&r.anticyclonic_flag,
+                                         &r.cyclonic_flag,
+                                         &r.anticyclonic_gradmag,
+                                         &r.cyclonic_gradmag,
+                                         &r.anticyclonic_dfield_dy,
+                                         &r.cyclonic_dfield_dy,
+                                         &r.tested};
+  std::size_t nonfinite = 0;
+  for (const auto* f : fields)
+    for (int j = 0; j < ny; ++j)
+      for (int i = 0; i < nx; ++i)
+        if (!std::isfinite((*f)(i, j)))
+          ++nonfinite;
+  BOOST_CHECK_EQUAL(nonfinite, 0u);
+
+  // First and last row, and the four neighbours of the missing value
+  const int untested[][2] = {{5, 0}, {5, ny - 1}, {9, 15}, {11, 15}, {10, 14}, {10, 16}};
+  for (const auto& cell : untested)
+  {
+    BOOST_CHECK_EQUAL(r.tested(cell[0], cell[1]), 0.0);
+    BOOST_CHECK_EQUAL(r.cyclonic_flag(cell[0], cell[1]), 0.0);
+    BOOST_CHECK_EQUAL(r.cyclonic_gradmag(cell[0], cell[1]), 0.0);
+  }
+  // Elsewhere the reversed gradient is tested and flagged as before
+  BOOST_CHECK_EQUAL(r.tested(5, 5), 1.0);
+  BOOST_CHECK_EQUAL(r.anticyclonic_flag(5, 5) + r.cyclonic_flag(5, 5), 1.0);
+}
+
 // ---------------------------------------------------------------------------
 // Cyclone detection
 // ---------------------------------------------------------------------------
