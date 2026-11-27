@@ -489,6 +489,57 @@ BOOST_AUTO_TEST_CASE(convergence_line_position)
   BOOST_CHECK(hi < centre + 0.05);
 }
 
+// smoothing_passes smooths the winds of the convergence, deformation and vorticity lines and jet
+// axes when it is positive; the default (negative) and 0 leave them unsmoothed, as upstream does
+// (upstream commented its smoothing out for them)
+
+BOOST_AUTO_TEST_CASE(line_detection_smoothing_passes)
+{
+  BOOST_TEST_MESSAGE("+ [detectConvergenceLines, detectJetAxes: smoothing_passes]");
+
+  const int n = 60;
+  Fmi::Matrix<double> u(n, n);
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i)
+      u(i, j) = -10.0 * std::tanh((i - 30.3) / 2.0);
+  const auto v = uniform(n, n, 0.0);
+  const auto dx = regularGridSpacing(n, n);
+  const auto dy = regularGridSpacing(n, n);
+
+  auto peak = [](const std::vector<Fmi::Dynlib::LineFeature>& lines)
+  {
+    double ret = 0;
+    for (const auto& l : lines)
+      for (const auto& p : l.points)
+        ret = std::max(ret, std::abs(p.value));
+    return ret;
+  };
+
+  Fmi::Dynlib::LineOptions opts;
+  const double unsmoothed = peak(Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts));
+  opts.smoothing_passes = 0;
+  BOOST_CHECK_EQUAL(peak(Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts)), unsmoothed);
+  opts.smoothing_passes = 10;
+  const double smoothed = peak(Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts));
+  BOOST_TEST_MESSAGE("  convergence peak " << unsmoothed << ", smoothed " << smoothed);
+  BOOST_CHECK(smoothed > 0.0);
+  BOOST_CHECK(smoothed < 0.9 * unsmoothed);
+
+  // Jet axes with the wind speed threshold were already smoothed by upstream, also by default
+  // (the grid of jet_axes_point_coordinates)
+  const auto ju = syntheticJetU(120, 40, 12.0, 6.0, 50.0);
+  const auto jv = uniform(120, 40, 0.0);
+  const auto jdx = regularGridSpacing(120, 40);
+  opts = Fmi::Dynlib::LineOptions();
+  const double jet = peak(Fmi::Dynlib::detectJetAxesFFThres(ju, jv, jdx, jdx, opts));
+  opts.smoothing_passes = 10;
+  const double smoothed_jet = peak(Fmi::Dynlib::detectJetAxesFFThres(ju, jv, jdx, jdx, opts));
+  BOOST_TEST_MESSAGE("  jet peak " << jet << ", smoothed " << smoothed_jet);
+  BOOST_CHECK(jet > 0.0);
+  BOOST_CHECK(smoothed_jet > 0.0);
+  BOOST_CHECK(smoothed_jet != jet);
+}
+
 BOOST_AUTO_TEST_CASE(deformation_lines_smoke_test)
 {
   BOOST_TEST_MESSAGE("+ [detectDeformationLines: smoke test]");

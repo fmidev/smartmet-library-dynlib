@@ -92,6 +92,10 @@ struct LineOptions
   // lines; the convergence, deformation and vorticity lines throw for more than max_lines.
   std::size_t max_points = 10000;
   std::size_t max_lines = 500;
+
+  // 1-2-1 smoothing passes on the winds before detection. Upstream smooths only for jet axes
+  // with the wind speed threshold (negative = upstream default of 2 passes); for the others a
+  // positive value smooths that many passes and zero or negative (the default) none.
   int smoothing_passes = -1;
 
   // The grid is periodic east-west (a global longitude grid whose last column is followed by

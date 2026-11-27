@@ -96,6 +96,25 @@ contains
   end function dynlib_line_output_overflow_c
 
   ! -------------------------------------------------------------------
+  ! Internal helper: smooth the winds with nsmooth_in 1-2-1 passes when it
+  ! is positive, for the line detectors whose upstream smoothing is
+  ! commented out. Zero or negative (the default) leaves them as they are.
+  ! -------------------------------------------------------------------
+  subroutine smooth_winds(u_f, v_f, nx, ny, nsmooth_in)
+    use kind,  only: nr, ni
+    use utils, only: smooth_xy
+    integer(c_int), intent(in)    :: nx, ny, nsmooth_in
+    real(kind=nr),  intent(inout) :: u_f(1, ny, nx), v_f(1, ny, nx)
+    real(kind=nr) :: tmp(1, ny, nx)
+
+    if (nsmooth_in <= 0_c_int) return
+    call smooth_xy(tmp, int(nx, ni), int(ny, ni), 1_ni, u_f, int(nsmooth_in, ni))
+    u_f = tmp
+    call smooth_xy(tmp, int(nx, ni), int(ny, ni), 1_ni, v_f, int(nsmooth_in, ni))
+    v_f = tmp
+  end subroutine smooth_winds
+
+  ! -------------------------------------------------------------------
   ! Internal helper: set thresholds / smoothing from caller. A negative
   ! value means "keep the upstream default".
   ! -------------------------------------------------------------------
@@ -285,6 +304,9 @@ contains
     ja    = nan
     jaoff = nan
 
+    ! jetaxis does not smooth (upstream commented it out), jetaxis_ff_thres smooths itself
+    if (variant /= 1_c_int) call smooth_winds(u_f, v_f, nx, ny, nsmooth_in)
+
     if (variant == 1_c_int) then
       call jetaxis_ff_thres(ja, jaoff, int(nx, ni), int(ny, ni), 1_ni, &
                             int(no, ni), int(nf, ni), u_f, v_f, dx_f, dy_f)
@@ -325,6 +347,9 @@ contains
 
     fr    = nan
     froff = nan
+
+    ! Upstream commented the smoothing out in convline, defline and vorline
+    call smooth_winds(u_f, v_f, nx, ny, nsmooth_in)
 
     select case (kind_code)
     case (1)
