@@ -699,6 +699,7 @@ BlobResult detectPrecipitationBlobs(const Fmi::Matrix<double>& precip,
 // ---------------------------------------------------------------------------
 
 Fmi::Matrix<double> blockingIndicator(const Fmi::Matrix<double>& field,
+                                      const std::vector<double>& latitudes,
                                       const Fmi::Matrix<double>& dx,
                                       const Fmi::Matrix<double>& dy,
                                       bool cyclic_ew)
@@ -706,6 +707,20 @@ Fmi::Matrix<double> blockingIndicator(const Fmi::Matrix<double>& field,
   const Fmi::Matrix<double>* peers[] = {&dx, &dy};
   const char* names[] = {"dx", "dy"};
   auto [nx, ny] = checkAndGetDims(field, peers, names, 2);
+
+  if (latitudes.size() != static_cast<std::size_t>(ny))
+    throw std::invalid_argument("Dynlib: latitudes length must equal field.height()");
+
+  // Upstream block_dj = 30 rows north and south and block_di = 15 columns on each side
+  // (config.f90); upstream leaves smaller grids silently zero or indexes outside them
+  constexpr int kBlockRows = 2 * 30 + 1;
+  constexpr int kBlockColumns = 2 * 15 + 1;
+  if (ny < kBlockRows || nx < kBlockColumns)
+    throw std::invalid_argument("Dynlib: blockingIndicator needs a grid of at least " +
+                                std::to_string(kBlockRows) + " rows and " +
+                                std::to_string(kBlockColumns) + " columns, got " +
+                                std::to_string(ny) + " rows and " + std::to_string(nx) +
+                                " columns");
 
   Fmi::Matrix<double> out(nx, ny);
   {
@@ -715,6 +730,14 @@ Fmi::Matrix<double> blockingIndicator(const Fmi::Matrix<double>& field,
                            &field(0, 0), &dx(0, 0), &dy(0, 0),
                            &out(0, 0));
   }
+
+  // Upstream subtracts the mean of the following rows from the mean of the preceding rows,
+  // which is north minus south only for rows from north to south
+  if (latitudes.front() < latitudes.back())
+    for (int j = 0; j < ny; ++j)
+      for (int i = 0; i < nx; ++i)
+        if (out(i, j) != 0.0)
+          out(i, j) = -out(i, j);
   return out;
 }
 

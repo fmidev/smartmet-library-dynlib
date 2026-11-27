@@ -562,7 +562,10 @@ int main(int argc, char** argv)
     if (select(info, kFmiGeopHeight, 500))
     {
       extractField(info, field);
-      const auto bi = Fmi::Dynlib::blockingIndicator(field, gv.dx, gv.dy);
+      std::vector<double> row_lats(gv.ny);
+      for (int j = 0; j < gv.ny; ++j)
+        row_lats[j] = gv.lat(0, j);
+      const auto bi = Fmi::Dynlib::blockingIndicator(field, row_lats, gv.dx, gv.dy);
       double bi_max = -1e30;
       std::size_t pos = 0;
       for (int j = 0; j < bi.height(); ++j)

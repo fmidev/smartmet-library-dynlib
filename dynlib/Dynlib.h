@@ -312,10 +312,18 @@ BlobResult detectPrecipitationBlobs(const Fmi::Matrix<double>& precip,
 // ---------------------------------------------------------------------------
 
 // Returns a field of the same shape as the input. Positive entries
-// mark candidate blocks. Typical input: 500 hPa geopotential or PV on
-// 330 K. Downstream consumers threshold / contour as desired.
+// mark candidate blocks (the field is higher to the north than to the
+// south). Typical input: 500 hPa geopotential or PV on 330 K.
+// Downstream consumers threshold / contour as desired.
+// latitudes: the latitude of each row (length field.height()); only the
+// row order (north to south or south to north) is used.
+// The index compares the means of the 30 rows north and south of a cell
+// and averages 31 columns (upstream defaults for a 0.5 degree grid), so the
+// grid must have at least 61 rows and 31 columns (std::invalid_argument).
+// Only the rows and columns with complete windows get a nonzero value.
 // cyclic_ew: the grid is periodic east-west (see FrontOptions::cyclic_ew).
 Fmi::Matrix<double> blockingIndicator(const Fmi::Matrix<double>& field,
+                                      const std::vector<double>& latitudes,
                                       const Fmi::Matrix<double>& dx,
                                       const Fmi::Matrix<double>& dy,
                                       bool cyclic_ew = false);

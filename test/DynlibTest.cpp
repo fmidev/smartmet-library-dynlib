@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <csignal>
+#include <stdexcept>
 #include <string>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -495,31 +496,69 @@ BOOST_AUTO_TEST_CASE(vorticity_and_trough_lines_alias)
 
 BOOST_AUTO_TEST_CASE(blocking_indicator_shape_and_sign)
 {
-  BOOST_TEST_MESSAGE("+ [blockingIndicator: returns same-shape matrix]");
+  BOOST_TEST_MESSAGE("+ [blockingIndicator: sign from the row order, too small grids]");
 
-  const int n = 40;
-  // Linear Z500-like field with a ridge near the centre.
-  Fmi::Matrix<double> field(n, n);
-  for (int j = 0; j < n; ++j)
-    for (int i = 0; i < n; ++i)
-      field(i, j) = 5500.0 + 50.0 * std::sin(2.0 * M_PI * j / n) +
-                    100.0 * std::exp(-std::pow((j - n / 2.0) / 4.0, 2));
+  // Rows from south to north: the height decreases northwards (no block) except for a high
+  // centred on row 50 and column 20, which reverses the gradient south of it (a block)
+  const int nx = 80;
+  const int ny = 80;
+  Fmi::Matrix<double> field(nx, ny);
+  std::vector<double> lats(ny);
+  for (int j = 0; j < ny; ++j)
+  {
+    lats[j] = 30.0 + 0.5 * j;
+    for (int i = 0; i < nx; ++i)
+      field(i, j) = 5800.0 - 2.0 * j +
+                    2000.0 * std::exp(-(std::pow(j - 50.0, 2) + std::pow(i - 20.0, 2)) / 50.0);
+  }
+  // The same grid with rows from north to south
+  Fmi::Matrix<double> flipped(nx, ny);
+  std::vector<double> flipped_lats(lats.rbegin(), lats.rend());
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+      flipped(i, j) = field(i, ny - 1 - j);
 
-  const auto dx = regularGridSpacing(n, n);
-  const auto dy = regularGridSpacing(n, n);
+  // The sign of dy must not matter
+  const auto dx = regularGridSpacing(nx, ny);
+  const auto dy = regularGridSpacing(nx, ny);
+  const auto negative_dy = uniform(nx, ny, -50000.0);
 
-  const auto bi = Fmi::Dynlib::blockingIndicator(field, dx, dy);
-  BOOST_CHECK_EQUAL(bi.width(), n);
-  BOOST_CHECK_EQUAL(bi.height(), n);
+  const auto bi = Fmi::Dynlib::blockingIndicator(field, lats, dx, dy);
+  BOOST_CHECK_EQUAL(bi.width(), nx);
+  BOOST_CHECK_EQUAL(bi.height(), ny);
+  BOOST_TEST_MESSAGE("  block " << bi(20, 45) << ", no block " << bi(60, 45));
+  BOOST_CHECK(bi(20, 45) > 0.0);  // just south of the high: reversed gradient
+  BOOST_CHECK(bi(60, 45) < 0.0);  // far from the high: the normal gradient
 
-  // At least one cell should register a non-zero indicator value on a
-  // non-uniform field.
-  std::size_t nonzero = 0;
-  for (int j = 0; j < n; ++j)
-    for (int i = 0; i < n; ++i)
-      if (std::abs(bi(i, j)) > 1e-12)
-        ++nonzero;
-  BOOST_TEST_MESSAGE("  " << nonzero << " cells with nonzero blocking indicator");
+  for (const auto* d : {&dy, &negative_dy})
+  {
+    const auto bf = Fmi::Dynlib::blockingIndicator(flipped, flipped_lats, dx, *d);
+    const auto bs = Fmi::Dynlib::blockingIndicator(field, lats, dx, *d);
+    for (int j = 0; j < ny; ++j)
+      for (int i = 0; i < nx; ++i)
+      {
+        BOOST_CHECK_CLOSE(bf(i, ny - 1 - j), bi(i, j), 1e-9);
+        BOOST_CHECK_CLOSE(bs(i, j), bi(i, j), 1e-9);
+      }
+  }
+
+  // Too small grids: the index needs 30 rows north and south and a 31 column running mean
+  const std::vector<double> short_lats(lats.begin(), lats.begin() + 60);
+  std::string error;
+  try
+  {
+    Fmi::Dynlib::blockingIndicator(uniform(nx, 60, 5500.0), short_lats, uniform(nx, 60, 5e4),
+                                   uniform(nx, 60, 5e4));
+  }
+  catch (const std::invalid_argument& e)
+  {
+    error = e.what();
+  }
+  BOOST_TEST_MESSAGE("  " << error);
+  BOOST_CHECK(error.find("at least 61 rows and 31 columns, got 60 rows") != std::string::npos);
+  BOOST_CHECK_THROW(Fmi::Dynlib::blockingIndicator(uniform(30, ny, 5500.0), lats,
+                                                   uniform(30, ny, 5e4), uniform(30, ny, 5e4)),
+                    std::invalid_argument);
 }
 
 // ---------------------------------------------------------------------------
@@ -1245,10 +1284,16 @@ BOOST_AUTO_TEST_CASE(detectors_write_nothing_to_stdout)
         Fmi::Dynlib::detectConvergenceLines(jet, v, dx, dy);
         Fmi::Dynlib::detectDeformationLines(jet, v, dx, dy);
         Fmi::Dynlib::detectVorticityLines(jet, v, dx, dy);
-        Fmi::Dynlib::blockingIndicator(field, dx, dy);
         Fmi::Dynlib::detectRossbyWaveBreakingGradRev(field, lats, dx, dy);
         Fmi::Dynlib::detectCyclonesByContour(msl, oro, lons, lats, dx, dy);
         Fmi::Dynlib::detectPrecipitationBlobs(field, lons, lats, dx, dy);
+        try
+        {
+          Fmi::Dynlib::blockingIndicator(field, lats, dx, dy);  // 60 rows: too small, no output
+        }
+        catch (const std::invalid_argument&)
+        {
+        }
       });
   BOOST_CHECK_MESSAGE(output.empty(), "standard output: '" << output << "'");
 }
