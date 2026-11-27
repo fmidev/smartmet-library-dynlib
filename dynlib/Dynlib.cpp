@@ -44,7 +44,9 @@ class CyclicEastWest
 class LinePointLimit
 {
  public:
-  explicit LinePointLimit(std::size_t limit) : itsLimit(limit)
+  // max_points and max_lines are the caller's output limits, used in the error messages
+  LinePointLimit(std::size_t limit, std::size_t max_points, std::size_t max_lines)
+      : itsLimit(limit), itsMaxPoints(max_points), itsMaxLines(max_lines)
   {
     dynlib_set_line_point_limit(static_cast<int32_t>(
         std::min(limit, static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))));
@@ -59,10 +61,19 @@ class LinePointLimit
     if (count > 0)
       throw std::runtime_error("Too many candidate points for line detection: " +
                                std::to_string(count) + " > " + std::to_string(itsLimit));
+    const int32_t overflow = dynlib_line_output_overflow();
+    if (overflow == 1)
+      throw std::runtime_error("Too many line points for line detection: more than max_points = " +
+                               std::to_string(itsMaxPoints));
+    if (overflow != 0)
+      throw std::runtime_error("Too many lines for line detection: more than max_lines = " +
+                               std::to_string(itsMaxLines));
   }
 
  private:
   std::size_t itsLimit;
+  std::size_t itsMaxPoints;
+  std::size_t itsMaxLines;
 };
 
 // The size of the point work array of upstream line_locate (nn in detect_lines.f90)
@@ -216,7 +227,8 @@ std::vector<FrontLine> detectFrontsMaxGrad(const Fmi::Matrix<double>& field,
   {
     const std::scoped_lock lock(fortran_mutex());
     const CyclicEastWest cyclic(options.cyclic_ew);
-    const LinePointLimit limit(options.max_candidate_points);
+    const LinePointLimit limit(
+        options.max_candidate_points, options.max_points_per_type, options.max_lines_per_type);
     dynlib_detect_fronts_maxgrad(nx, ny, no, nf,
                                  &field(0, 0), &u(0, 0), &v(0, 0),
                                  &dx(0, 0), &dy(0, 0),
@@ -250,7 +262,8 @@ std::vector<FrontLine> detectFrontsMaxCurv(const Fmi::Matrix<double>& field,
   {
     const std::scoped_lock lock(fortran_mutex());
     const CyclicEastWest cyclic(options.cyclic_ew);
-    const LinePointLimit limit(options.max_candidate_points);
+    const LinePointLimit limit(
+        options.max_candidate_points, options.max_points_per_type, options.max_lines_per_type);
     dynlib_detect_fronts_maxcurv(nx, ny, no, nf,
                                  &field(0, 0), &u(0, 0), &v(0, 0),
                                  &dx(0, 0), &dy(0, 0),
@@ -296,7 +309,7 @@ std::vector<LineFeature> runLineDetector(int32_t kind_code,
   {
     const std::scoped_lock lock(fortran_mutex());
     const CyclicEastWest cyclic(options.cyclic_ew);
-    const LinePointLimit limit(options.max_candidate_points);
+    const LinePointLimit limit(options.max_candidate_points, options.max_points, options.max_lines);
     if (jet_axes)
     {
       const int32_t variant = (kind_code == 4 ? 1 : 0);

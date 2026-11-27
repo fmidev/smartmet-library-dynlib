@@ -1439,3 +1439,59 @@ BOOST_AUTO_TEST_CASE(line_detection_candidate_point_limit)
   fopts.max_candidate_points = 0;
   BOOST_CHECK(totalPoints(Fmi::Dynlib::detectFrontsMaxGrad(field, u, v, dx, dy, fopts)) > 10U);
 }
+
+// More lines than max_lines or more points than max_points must throw: upstream wrote the end of
+// the last line past the offset array at max_lines + 1 lines and ended the process with `stop 1`
+// at max_lines + 2 lines or more points than max_points
+
+BOOST_AUTO_TEST_CASE(line_detection_output_limits)
+{
+  BOOST_TEST_MESSAGE("+ [line detectors: more lines or points than the output arrays allow]");
+
+  // Three convergence lines, at columns 20, 60 and 100
+  const int nx = 120;
+  const int ny = 60;
+  Fmi::Matrix<double> u(nx, ny);
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+      u(i, j) = ((i / 20) % 2 == 0 ? 10.0 : -10.0);
+  const auto v = uniform(nx, ny, 0.0);
+  const auto dx = regularGridSpacing(nx, ny);
+  const auto dy = regularGridSpacing(nx, ny);
+
+  Fmi::Dynlib::LineOptions opts;
+  opts.smoothing_passes = 2;
+  const auto lines = Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts);
+  BOOST_TEST_MESSAGE("  " << lines.size() << " lines, " << totalPoints(lines) << " points");
+  BOOST_REQUIRE(lines.size() >= 3U);
+
+  for (std::size_t max_lines : {lines.size() - 1, lines.size() - 2})
+  {
+    opts.max_lines = max_lines;
+    BOOST_REQUIRE_EQUAL(
+        exitCodeInChild([&]() { Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts); }), 2);
+    const std::string error =
+        runtimeError([&]() { Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts); });
+    BOOST_TEST_MESSAGE("  max_lines " << max_lines << ": " << error);
+    BOOST_CHECK_EQUAL(error,
+                      "Too many lines for line detection: more than max_lines = " +
+                          std::to_string(max_lines));
+  }
+
+  opts.max_lines = Fmi::Dynlib::LineOptions().max_lines;
+  opts.max_points = totalPoints(lines) - 1;
+  BOOST_REQUIRE_EQUAL(
+      exitCodeInChild([&]() { Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts); }), 2);
+  const std::string error =
+      runtimeError([&]() { Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts); });
+  BOOST_TEST_MESSAGE("  max_points " << opts.max_points << ": " << error);
+  BOOST_CHECK_EQUAL(error,
+                    "Too many line points for line detection: more than max_points = " +
+                        std::to_string(opts.max_points));
+
+  // Within the limits the lines are returned
+  opts.max_points = totalPoints(lines);
+  opts.max_lines = lines.size();
+  BOOST_CHECK_EQUAL(totalPoints(Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy, opts)),
+                    totalPoints(lines));
+}

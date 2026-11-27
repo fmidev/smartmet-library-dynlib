@@ -55,9 +55,8 @@ struct FrontLine
 struct FrontOptions
 {
   // Pre-allocated buffer capacities. max_points_per_type must be large
-  // enough to hold the full detected result; upstream dynlib aborts
-  // with a Fortran stop if it is exceeded. At most max_lines_per_type
-  // lines of each type are returned.
+  // enough to hold the full detected result, otherwise std::runtime_error
+  // is thrown. At most max_lines_per_type lines of each type are returned.
   std::size_t max_points_per_type = 10000;
   std::size_t max_lines_per_type = 500;
 
@@ -89,6 +88,8 @@ struct FrontOptions
 
 struct LineOptions
 {
+  // More points than max_points throw std::runtime_error. Jet axes return at most max_lines
+  // lines; the convergence, deformation and vorticity lines throw for more than max_lines.
   std::size_t max_points = 10000;
   std::size_t max_lines = 500;
   int smoothing_passes = -1;

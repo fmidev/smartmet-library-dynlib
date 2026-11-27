@@ -42,6 +42,7 @@ module dynlib_wrapper
   public :: dynlib_set_grid_cyclic_ew_c
   public :: dynlib_set_line_point_limit_c
   public :: dynlib_line_points_over_c
+  public :: dynlib_line_output_overflow_c
 
 contains
 
@@ -68,7 +69,7 @@ contains
   ! -------------------------------------------------------------------
   subroutine dynlib_set_line_point_limit_c(limit) bind(c, name="dynlib_set_line_point_limit")
     use kind,   only: ni
-    use config, only: linejoin_max_points, linejoin_points_over
+    use config, only: linejoin_max_points, linejoin_points_over, lines_output_overflow
     integer(c_int), value, intent(in) :: limit
     if (limit > 0_c_int) then
       linejoin_max_points = int(limit, ni)
@@ -76,6 +77,7 @@ contains
       linejoin_max_points = huge(1_ni)
     end if
     linejoin_points_over = 0_ni
+    lines_output_overflow = 0_ni
   end subroutine dynlib_set_line_point_limit_c
 
   function dynlib_line_points_over_c() result(count) bind(c, name="dynlib_line_points_over")
@@ -83,6 +85,15 @@ contains
     integer(c_int) :: count
     count = int(linejoin_points_over, c_int)
   end function dynlib_line_points_over_c
+
+  ! 0 when the lines of the last detection fitted the output arrays, 1 for more points than no,
+  ! 2 for more lines than nf - 1 (config lines_output_overflow, a local change: upstream used
+  ! `stop 1`). Reset by dynlib_set_line_point_limit.
+  function dynlib_line_output_overflow_c() result(code) bind(c, name="dynlib_line_output_overflow")
+    use config, only: lines_output_overflow
+    integer(c_int) :: code
+    code = int(lines_output_overflow, c_int)
+  end function dynlib_line_output_overflow_c
 
   ! -------------------------------------------------------------------
   ! Internal helper: set thresholds / smoothing from caller. A negative

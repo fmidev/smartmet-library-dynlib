@@ -40,6 +40,11 @@ module config
   integer(kind=ni) :: linejoin_max_points = huge(1_ni), &
     &                 linejoin_points_over = 0_ni
   !
+  ! Local change: line_locate and maxline_locate set this flag instead of ending the process with
+  ! `stop 1` when the lines do not fit the output arrays: 1 = more points than no, 2 = more lines
+  ! than nf - 1 (the last offset slot holds the end of the last line). The lines that fit are kept.
+  integer(kind=ni) :: lines_output_overflow = 0_ni
+  !
 contains
   !
   !@ Dummy subroutine for f2py to keep this module in the dynfor python library, parameter/variable-only modules

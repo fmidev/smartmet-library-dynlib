@@ -27,8 +27,9 @@ extern "C"
 // form a monotonically non-decreasing sequence; the decoder stops at
 // the first NaN or the first non-monotone value).
 // nf is the number of offset slots, which must be the maximum number of
-// lines plus one: upstream writes the sentinel after the offsets of the
-// lines without checking that it fits.
+// lines plus one: the sentinel is written after the offsets of the lines.
+// More points than no or lines than nf - 1 are reported by
+// dynlib_line_output_overflow (upstream ended the process with stop 1).
 //
 // Three-type front output (fronts_maxgrad / fronts_maxcurv)
 //   pts: 3 * no * 3 doubles indexed pts[t*no*3 + p*3 + c]
@@ -50,6 +51,9 @@ void dynlib_set_grid_cyclic_ew(int32_t cyclic);
 // otherwise the largest candidate point count (the level was skipped). Module state like above.
 void dynlib_set_line_point_limit(int32_t limit);
 int32_t dynlib_line_points_over(void);
+// After a line detection: 0 when the lines fitted the output arrays, 1 when there were more
+// points than no, 2 when there were more lines than nf - 1. Reset by dynlib_set_line_point_limit.
+int32_t dynlib_line_output_overflow(void);
 
 void dynlib_detect_fronts_maxgrad(int32_t nx, int32_t ny, int32_t no, int32_t nf,
                                   const double* field, const double* u, const double* v,

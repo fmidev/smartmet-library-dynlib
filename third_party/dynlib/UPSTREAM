@@ -56,6 +56,14 @@ The files are verbatim copies of the upstream snapshot except for:
                     bytes, and recurses n deep) and store the largest such
                     count; the C++ wrapper sets the limit and throws.
 
+  config.f90,       Output arrays too small: line_locate and maxline_locate
+  detect.f90,       ended the process with stop 1 for more points than no or
+  detect_lines.f90  more lines than nf, and wrote the end of the last line one
+                    past lnoff when there were exactly nf lines. Now they set
+                    the new config variable lines_output_overflow (1 = points,
+                    2 = lines), keep the lines that fit (at most nf - 1) and
+                    go on; the C++ wrapper throws.
+
 The ISO_C_BINDING shim (dynlib_wrapper.f90) and all C/C++ wrapper code under
 ../../dynlib/ are not part of upstream.
 

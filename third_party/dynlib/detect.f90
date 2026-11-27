@@ -1450,13 +1450,16 @@ contains
              ptcnt = ptcnt + lineptcnt(n)
              !
              ! check if results larger than output array
+             ! Local change: flag instead of stop, and keep a slot for the end of the last line
              if (ptcnt > no) then
-                write(*,*) 'Found more points than output array allows: ', no
-                stop 1
+                lines_output_overflow = 1_ni
+                linecnt = linecnt - 1_ni
+                exit
              end if
-             if (linecnt > nf) then
-                write(*,*) 'Found more fronts than output array allows: ', nf
-                stop 1
+             if (linecnt >= nf) then
+                lines_output_overflow = 2_ni
+                linecnt = linecnt - 1_ni
+                exit
              end if
              !
              ! write into output arrays fr and froff
