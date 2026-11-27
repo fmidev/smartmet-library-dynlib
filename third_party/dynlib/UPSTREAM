@@ -77,6 +77,16 @@ The files are verbatim copies of the upstream snapshot except for:
                     regional grids features continued across the west and east
                     edges.
 
+  derivatives.f90,  Grid step: dx and dy are double grid spacings (the
+  detect_lines.f90  distance between i-1 and i+1), but ddx2, ddy2, lap2 and
+                    antilap2 divided by their square, i.e. by four times the
+                    squared step, and find_maxloc divided its offset (a
+                    distance) by dx, dy instead of the step. They now use
+                    dx/2 and dy/2. Line points of convergence, vorticity and
+                    deformation lines and jet axes were scattered up to about
+                    0.8 cells around the true position (fronts use only the
+                    zero line of lap2, which does not change).
+
 The ISO_C_BINDING shim (dynlib_wrapper.f90) and all C/C++ wrapper code under
 ../../dynlib/ are not part of upstream.
 

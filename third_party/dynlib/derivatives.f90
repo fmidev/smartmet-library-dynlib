@@ -262,13 +262,14 @@ contains
     !f2py depend(nx,ny) dx, dy
     ! -----------------------------------------------------------------
     !
+    ! Local change: dx and dy are double grid spacings, the step is half of them
     forall(k = 1_ni:nz, j = 1_ni:ny, i = 2_ni:nx-1_ni)
-       res(k,j,i) = (dat(k,j,i+1_ni)-2_ni*dat(k,j,i)+dat(k,j,i-1_ni))/dx(j,i)**2_ni
+       res(k,j,i) = (dat(k,j,i+1_ni)-2_ni*dat(k,j,i)+dat(k,j,i-1_ni))/(dx(j,i)/2.0_nr)**2_ni
     end forall
     if (grid_cyclic_ew) then
        forall(k = 1_ni:nz, j = 1_ni:ny)
-          res(k,j,1_ni) = (dat(k,j,2_ni)-2_ni*dat(k,j,1_ni)+dat(k,j,nx     ))/dx(j,1_ni)**2_ni
-          res(k,j,nx  ) = (dat(k,j,1_ni)-2_ni*dat(k,j,nx  )+dat(k,j,nx-1_ni))/dx(j,nx)**2_ni
+          res(k,j,1_ni) = (dat(k,j,2_ni)-2_ni*dat(k,j,1_ni)+dat(k,j,nx     ))/(dx(j,1_ni)/2.0_nr)**2_ni
+          res(k,j,nx  ) = (dat(k,j,1_ni)-2_ni*dat(k,j,nx  )+dat(k,j,nx-1_ni))/(dx(j,nx)/2.0_nr)**2_ni
        end forall
     else 
        forall(k = 1_ni:nz, j = 1_ni:ny)
@@ -497,8 +498,9 @@ contains
     !f2py depend(nx,ny) dx, dy
     ! -----------------------------------------------------------------
     !
+    ! Local change: dx and dy are double grid spacings, the step is half of them
     forall(k = 1_ni:nz, j = 2_ni:ny-1_ni, i = 1_ni:nx)
-       res(k,j,i) = (dat(k,j+1_ni,i)-2_ni*dat(k,j,i)+dat(k,j-1_ni,i))/dy(j,i)**2_ni
+       res(k,j,i) = (dat(k,j+1_ni,i)-2_ni*dat(k,j,i)+dat(k,j-1_ni,i))/(dy(j,i)/2.0_nr)**2_ni
     end forall
     forall(k = 1_ni:nz, i = 1_ni:nx)
        res(k,1_ni,i)=nan
@@ -860,16 +862,17 @@ contains
     ! -----------------------------------------------------------------
     !
     ! TODO: use ddx2 + ddy2 instead
+    ! Local change: dx and dy are double grid spacings, the step is half of them
     forall(k = 1_ni:nz, j = 2_ni:ny-1_ni, i = 2_ni:nx-1_ni)
-       res(k,j,i) = (dat(k,j,i+1_ni)+dat(k,j,i-1_ni)-2_ni*dat(k,j,i))/dx(j,i)**2_ni + &
-                    (dat(k,j+1_ni,i)+dat(k,j-1_ni,i)-2_ni*dat(k,j,i))/dy(j,i)**2_ni
+       res(k,j,i) = (dat(k,j,i+1_ni)+dat(k,j,i-1_ni)-2_ni*dat(k,j,i))/(dx(j,i)/2.0_nr)**2_ni + &
+                    (dat(k,j+1_ni,i)+dat(k,j-1_ni,i)-2_ni*dat(k,j,i))/(dy(j,i)/2.0_nr)**2_ni
     end forall
     if (grid_cyclic_ew) then
        forall(k = 1_ni:nz, j = 2_ni:ny-1_ni)
-          res(k,j,1_ni) = (dat(k,j,2_ni)+dat(k,j,nx)-2_ni*dat(k,j,1_ni))/dx(j,1_ni)**2_ni + &
-              (dat(k,j+1_ni,1_ni)+dat(k,j-1_ni,1_ni)-2_ni*dat(k,j,1_ni))/dy(j,1_ni)**2_ni
-          res(k,j,nx) = (dat(k,j,1_ni)+dat(k,j,nx-1_ni)-2_ni*dat(k,j,nx))/dx(j,nx)**2_ni + &
-                     (dat(k,j+1_ni,nx)+dat(k,j-1_ni,nx)-2_ni*dat(k,j,nx))/dy(j,nx)**2_ni
+          res(k,j,1_ni) = (dat(k,j,2_ni)+dat(k,j,nx)-2_ni*dat(k,j,1_ni))/(dx(j,1_ni)/2.0_nr)**2_ni + &
+              (dat(k,j+1_ni,1_ni)+dat(k,j-1_ni,1_ni)-2_ni*dat(k,j,1_ni))/(dy(j,1_ni)/2.0_nr)**2_ni
+          res(k,j,nx) = (dat(k,j,1_ni)+dat(k,j,nx-1_ni)-2_ni*dat(k,j,nx))/(dx(j,nx)/2.0_nr)**2_ni + &
+                     (dat(k,j+1_ni,nx)+dat(k,j-1_ni,nx)-2_ni*dat(k,j,nx))/(dy(j,nx)/2.0_nr)**2_ni
        end forall
     else
        forall(k = 1_ni:nz, j = 2_ni:ny-1_ni)
@@ -929,16 +932,17 @@ contains
     ! -----------------------------------------------------------------
     !
     ! TODO: use ddx2 - ddy2 instead
+    ! Local change: dx and dy are double grid spacings, the step is half of them
     forall(k = 1_ni:nz, j = 2_ni:ny-1_ni, i = 2_ni:nx-1_ni)
-       res(k,j,i) = (dat(k,j,i+1_ni)+dat(k,j,i-1_ni)-2_ni*dat(k,j,i))/dx(j,i)**2_ni - &
-                    (dat(k,j+1_ni,i)+dat(k,j-1_ni,i)-2_ni*dat(k,j,i))/dy(j,i)**2_ni
+       res(k,j,i) = (dat(k,j,i+1_ni)+dat(k,j,i-1_ni)-2_ni*dat(k,j,i))/(dx(j,i)/2.0_nr)**2_ni - &
+                    (dat(k,j+1_ni,i)+dat(k,j-1_ni,i)-2_ni*dat(k,j,i))/(dy(j,i)/2.0_nr)**2_ni
     end forall
     if (grid_cyclic_ew) then
        forall(k = 1_ni:nz, j = 2_ni:ny-1_ni)
-          res(k,j,1_ni) = (dat(k,j,2_ni)+dat(k,j,nx)-2_ni*dat(k,j,1_ni))/dx(j,1_ni)**2_ni - &
-              (dat(k,j+1_ni,1_ni)+dat(k,j-1_ni,1_ni)-2_ni*dat(k,j,1_ni))/dy(j,1_ni)**2_ni
-          res(k,j,nx) = (dat(k,j,1_ni)+dat(k,j,nx-1_ni)-2_ni*dat(k,j,nx))/dx(j,nx)**2_ni - &
-                     (dat(k,j+1_ni,nx)+dat(k,j-1_ni,nx)-2_ni*dat(k,j,nx))/dy(j,nx)**2_ni
+          res(k,j,1_ni) = (dat(k,j,2_ni)+dat(k,j,nx)-2_ni*dat(k,j,1_ni))/(dx(j,1_ni)/2.0_nr)**2_ni - &
+              (dat(k,j+1_ni,1_ni)+dat(k,j-1_ni,1_ni)-2_ni*dat(k,j,1_ni))/(dy(j,1_ni)/2.0_nr)**2_ni
+          res(k,j,nx) = (dat(k,j,1_ni)+dat(k,j,nx-1_ni)-2_ni*dat(k,j,nx))/(dx(j,nx)/2.0_nr)**2_ni - &
+                     (dat(k,j+1_ni,nx)+dat(k,j-1_ni,nx)-2_ni*dat(k,j,nx))/(dy(j,nx)/2.0_nr)**2_ni
        end forall
     else
        forall(k = 1_ni:nz, j = 2_ni:ny-1_ni)

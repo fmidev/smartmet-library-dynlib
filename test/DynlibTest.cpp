@@ -456,6 +456,39 @@ BOOST_AUTO_TEST_CASE(convergence_lines_along_row)
   }
 }
 
+// A convergence line between grid columns must be located where the convergence is largest.
+// The second derivatives that locate the maximum between grid points were divided by the square
+// of the double grid spacing, which scattered the points around it.
+
+BOOST_AUTO_TEST_CASE(convergence_line_position)
+{
+  BOOST_TEST_MESSAGE("+ [detectConvergenceLines: position of a line between columns]");
+
+  const int n = 60;
+  const double centre = 30.3;
+  Fmi::Matrix<double> u(n, n);
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i)
+      u(i, j) = -10.0 * std::tanh((i - centre) / 3.0);
+  const auto v = uniform(n, n, 0.0);
+  const auto dx = regularGridSpacing(n, n);
+  const auto dy = regularGridSpacing(n, n);
+
+  const auto lines = Fmi::Dynlib::detectConvergenceLines(u, v, dx, dy);
+  BOOST_REQUIRE_EQUAL(lines.size(), 1U);
+  double lo = n;
+  double hi = -1;
+  for (const auto& p : lines[0].points)
+  {
+    lo = std::min(lo, p.i);
+    hi = std::max(hi, p.i);
+  }
+  BOOST_TEST_MESSAGE("  " << lines[0].points.size() << " points in columns " << lo << " - "
+                          << hi);
+  BOOST_CHECK(lo > centre - 0.05);
+  BOOST_CHECK(hi < centre + 0.05);
+}
+
 BOOST_AUTO_TEST_CASE(deformation_lines_smoke_test)
 {
   BOOST_TEST_MESSAGE("+ [detectDeformationLines: smoke test]");

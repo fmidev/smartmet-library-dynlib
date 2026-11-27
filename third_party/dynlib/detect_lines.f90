@@ -264,8 +264,9 @@ contains
              !
              ! Extrapolate to find distance to slope == 0
              ds = -dats/ll
-             di = ds*evecx/dx(j,i)
-             dj = ds*evecy/dy(j,i)
+             ! Local change: dx and dy are double grid spacings, the step is half of them
+             di = ds*evecx/(dx(j,i)/2.0_nr)
+             dj = ds*evecy/(dy(j,i)/2.0_nr)
              !
              ! If close enough to current point, save as maximum location
              if ( sqrt(di*di + dj*dj) > searchrad ) cycle
