@@ -573,6 +573,7 @@ CycloneResult detectCyclonesByContour(const Fmi::Matrix<double>& msl,
 
   {
     const std::scoped_lock lock(fortran_mutex());
+    const CyclicEastWest cyclic(options.cyclic_ew);
     dynlib_detect_cyclones(nx, ny, nn,
                            &field(0, 0),
                            sorted.sorted_values.data(),
@@ -659,6 +660,7 @@ BlobResult detectPrecipitationBlobs(const Fmi::Matrix<double>& precip,
 
   {
     const std::scoped_lock lock(fortran_mutex());
+    const CyclicEastWest cyclic(options.cyclic_ew);
     dynlib_detect_blobs(nx, ny, nn,
                         &precip(0, 0),
                         sorted.sorted_values.data(),

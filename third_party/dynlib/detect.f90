@@ -1507,8 +1507,14 @@ contains
    real(kind=nr), intent(out) :: extremum
    integer(kind=ni) :: ip1, im1, jp1, jm1
 
-   ip1 = modulo(i, nx) + 1_ni
-   im1 = modulo(i - 2_ni, nx) + 1_ni
+   ! Local change: wrap around only on east-west periodic grids, as for the rows otherwise
+   if (grid_cyclic_ew) then
+      ip1 = modulo(i, nx) + 1_ni
+      im1 = modulo(i - 2_ni, nx) + 1_ni
+   else
+      ip1 = min(i + 1_ni, nx)
+      im1 = max(i - 1_ni, 1_ni)
+   end if
    jp1 = min(j + 1_ni, ny)
    jm1 = max(j - 1_ni, 1_ni)
 

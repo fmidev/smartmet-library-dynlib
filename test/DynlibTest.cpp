@@ -860,6 +860,60 @@ BOOST_AUTO_TEST_CASE(cyclones_synthetic_low)
   BOOST_CHECK_CLOSE(r.cyclones[0].latitude, lats[ny / 2], 5.0);
 }
 
+// On a regional grid the first and last columns are not neighbours: lows near the west and east
+// edges must not end each other across the edges. With cyclic_ew they are neighbours.
+
+BOOST_AUTO_TEST_CASE(cyclones_near_edges_of_regional_grid)
+{
+  BOOST_TEST_MESSAGE("+ [detectCyclonesByContour: lows near the west and east edges]");
+
+  const int nx = 60;
+  const int ny = 60;
+  Fmi::Matrix<double> msl(nx, ny);
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i)
+    {
+      const double dj = j - 30.0;
+      const double dw = i - 4.0;
+      const double de = i - 50.0;
+      msl(i, j) = 101325.0 - 1500.0 * std::exp(-(dw * dw + dj * dj) / 50.0) -
+                  1200.0 * std::exp(-(de * de + dj * dj) / 50.0);
+    }
+  const auto oro = uniform(nx, ny, 0.0);
+  const auto dx = regularGridSpacing(nx, ny);
+  const auto dy = regularGridSpacing(nx, ny);
+  std::vector<double> lons(nx), lats(ny);
+  for (int i = 0; i < nx; ++i)
+    lons[i] = -10.0 + i * 0.5;
+  for (int j = 0; j < ny; ++j)
+    lats[j] = 40.0 + j * 0.5;
+
+  Fmi::Dynlib::CycloneOptions opts;
+  opts.min_size_km2 = 100.0;
+  opts.min_prominence = 100.0;
+  const auto r = Fmi::Dynlib::detectCyclonesByContour(msl, oro, lons, lats, dx, dy, opts);
+  BOOST_REQUIRE_EQUAL(r.cyclones.size(), 2U);
+  BOOST_TEST_MESSAGE("  sizes " << r.cyclones[0].size_km2 << " " << r.cyclones[1].size_km2);
+  // Each low extends to its own edge and to the middle of the grid, where they meet
+  const auto west = r.mask(4, 30);
+  const auto east = r.mask(50, 30);
+  BOOST_REQUIRE(west != 0 && east != 0 && west != east);
+  for (int i = 0; i < nx; ++i)
+    if (i < 24)
+      BOOST_CHECK_EQUAL(r.mask(i, 30), west);
+    else if (i > 30)
+      BOOST_CHECK_EQUAL(r.mask(i, 30), east);
+
+  // With cyclic_ew they meet also across the seam and stay smaller
+  opts.cyclic_ew = true;
+  const auto rc = Fmi::Dynlib::detectCyclonesByContour(msl, oro, lons, lats, dx, dy, opts);
+  BOOST_REQUIRE_EQUAL(rc.cyclones.size(), 2U);
+  BOOST_TEST_MESSAGE("  cyclic sizes " << rc.cyclones[0].size_km2 << " "
+                                       << rc.cyclones[1].size_km2);
+  BOOST_CHECK(rc.cyclones[0].size_km2 + rc.cyclones[1].size_km2 <
+              r.cyclones[0].size_km2 + r.cyclones[1].size_km2);
+}
+
 // A minimum shared by two or four cells (the centre of the low between grid points, as with
 // pressures rounded in packing) is a cyclone like a minimum in one cell
 

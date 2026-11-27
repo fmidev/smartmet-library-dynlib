@@ -240,6 +240,10 @@ struct CycloneOptions
   double max_orography_m = -1.0;    // default 1500
   double min_distance_km = -1.0;    // default 750
   double min_prominence = -1.0;     // default 200 (in units of MSL)
+
+  // The grid is periodic east-west (see FrontOptions::cyclic_ew): the first and last columns
+  // are neighbours. Otherwise a cyclone ends at the west and east edges like at the others.
+  bool cyclic_ew = false;
 };
 
 struct Cyclone
@@ -283,6 +287,9 @@ struct BlobOptions
   // Minimum distance between two blob centres (km). The algorithm
   // merges neighbours closer than this into the first-found blob.
   double min_distance_km = 100.0;
+
+  // The grid is periodic east-west (see CycloneOptions::cyclic_ew).
+  bool cyclic_ew = false;
 };
 
 struct Blob

@@ -70,6 +70,13 @@ The files are verbatim copies of the upstream snapshot except for:
                     so lines along grid rows were not found while the same
                     lines along columns were.
 
+  detect.f90        find_min_around (cyclones and precipitation blobs): the
+                    first and last columns are neighbours only when
+                    grid_cyclic_ew is set; otherwise the column index is
+                    clamped like the row index. Upstream always wrapped, so on
+                    regional grids features continued across the west and east
+                    edges.
+
 The ISO_C_BINDING shim (dynlib_wrapper.f90) and all C/C++ wrapper code under
 ../../dynlib/ are not part of upstream.
 
