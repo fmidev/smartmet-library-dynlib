@@ -250,8 +250,14 @@ contains
              evecx = (ll - datyy(k,j,i))
              evecy = (datxy(k,j,i))
              evecl = sqrt(evecx*evecx + evecy*evecy)
-             evecx = evecx/evecl
-             evecy = evecy/evecl
+             ! Local change: datxy == 0 and ll == datyy, the eigenvector is the y axis
+             if ( evecl == 0.0_nr ) then
+                evecx = 0.0_nr
+                evecy = 1.0_nr
+             else
+                evecx = evecx/evecl
+                evecy = evecy/evecl
+             end if
              !
              ! Slope in direction of the largest negative curvature
              dats = datx(k,j,i)*evecx + daty(k,j,i)*evecy

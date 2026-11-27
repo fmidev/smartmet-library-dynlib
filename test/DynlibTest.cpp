@@ -10,6 +10,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <limits>
+#include <utility>
+#include <vector>
 
 using namespace boost::unit_test;
 
@@ -392,8 +394,8 @@ BOOST_AUTO_TEST_CASE(convergence_lines_smoke_test)
 
 // Colliding flow in the y direction: the divergence varies only in y, which upstream handles as
 // a degenerate case (zero eigenvector, NaN positions that were then used as array indices).
-// Upstream does not find the line (the same flow in the x direction gives one), but the
-// detection must not crash.
+// The detection must not crash, and it must find the mirror image of the line found for the
+// same flow in the x direction.
 
 BOOST_AUTO_TEST_CASE(convergence_lines_along_row)
 {
@@ -424,6 +426,33 @@ BOOST_AUTO_TEST_CASE(convergence_lines_along_row)
       BOOST_CHECK(p.i >= 0.0 && p.i < static_cast<double>(n));
       BOOST_CHECK(p.j >= 0.0 && p.j < static_cast<double>(n));
     }
+
+  // The same flow in the x direction
+  Fmi::Matrix<double> ux(n, n);
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i)
+      ux(i, j) = (i < n / 2 ? 10.0 : -10.0);
+  const auto mirror = Fmi::Dynlib::detectConvergenceLines(ux, u, dx, dy, opts);
+  BOOST_REQUIRE(!mirror.empty());
+  BOOST_REQUIRE_EQUAL(lines.size(), mirror.size());
+  BOOST_CHECK_EQUAL(totalPoints(lines), totalPoints(mirror));
+  std::vector<std::pair<double, double>> a;
+  std::vector<std::pair<double, double>> b;
+  for (std::size_t k = 0; k < lines.size(); ++k)
+  {
+    for (const auto& p : lines[k].points)
+      a.emplace_back(p.i, p.j);
+    for (const auto& p : mirror[k].points)
+      b.emplace_back(p.j, p.i);
+  }
+  std::sort(a.begin(), a.end());
+  std::sort(b.begin(), b.end());
+  BOOST_REQUIRE_EQUAL(a.size(), b.size());
+  for (std::size_t k = 0; k < a.size(); ++k)
+  {
+    BOOST_CHECK_CLOSE(a[k].first, b[k].first, 1e-6);
+    BOOST_CHECK_CLOSE(a[k].second, b[k].second, 1e-6);
+  }
 }
 
 BOOST_AUTO_TEST_CASE(deformation_lines_smoke_test)

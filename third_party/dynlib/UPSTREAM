@@ -64,6 +64,12 @@ The files are verbatim copies of the upstream snapshot except for:
                     2 = lines), keep the lines that fit (at most nf - 1) and
                     go on; the C++ wrapper throws.
 
+  detect_lines.f90  find_maxloc: the eigenvector (0, 1) is used when the
+                    computed one is zero (datxy == 0 and the smaller
+                    eigenvalue is datyy). Upstream divided by its zero length,
+                    so lines along grid rows were not found while the same
+                    lines along columns were.
+
 The ISO_C_BINDING shim (dynlib_wrapper.f90) and all C/C++ wrapper code under
 ../../dynlib/ are not part of upstream.
 
