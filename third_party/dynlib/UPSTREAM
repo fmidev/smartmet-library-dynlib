@@ -83,9 +83,9 @@ The files are verbatim copies of the upstream snapshot except for:
                     squared step, and find_maxloc divided its offset (a
                     distance) by dx, dy instead of the step. They now use
                     dx/2 and dy/2. Line points of convergence, vorticity and
-                    deformation lines and jet axes were scattered up to about
-                    0.8 cells around the true position (fronts use only the
-                    zero line of lap2, which does not change).
+                    deformation lines were scattered up to about 0.8 cells
+                    around the true position (fronts use only the zero line
+                    of lap2, which does not change; jet axes use neither).
 
 The ISO_C_BINDING shim (dynlib_wrapper.f90) and all C/C++ wrapper code under
 ../../dynlib/ are not part of upstream.
