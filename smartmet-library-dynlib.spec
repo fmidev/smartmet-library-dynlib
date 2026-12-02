@@ -11,7 +11,7 @@
 
 Summary: dynamic-meteorology feature detection for SmartMet
 Name: %{SPECNAME}
-Version: 26.10.16
+Version: 26.12.2
 Release: 1%{?dist}.fmi
 License: MIT
 Group: Development/Libraries
@@ -25,7 +25,7 @@ BuildRequires: gcc-gfortran
 BuildRequires: lapack-devel
 BuildRequires: make
 BuildRequires: rpm-build
-BuildRequires: smartmet-library-macgyver-devel
+BuildRequires: smartmet-library-macgyver-devel >= 26.12.2
 BuildRequires: smartmet-utils-devel >= 26.2.4
 
 Requires: blas
@@ -35,7 +35,7 @@ Requires: libgfortran
 #TestRequires: gcc-c++
 #TestRequires: gcc-gfortran
 #TestRequires: make
-#TestRequires: smartmet-library-macgyver-devel
+#TestRequires: smartmet-library-macgyver-devel >= 26.12.2
 
 Provides: %{SPECNAME}
 
@@ -77,7 +77,7 @@ Summary: development files for smartmet-library-dynlib
 Provides: %{SPECNAME}-devel
 Requires: %{SPECNAME} = %{version}-%{release}
 Requires: lapack-devel
-Requires: smartmet-library-macgyver-devel
+Requires: smartmet-library-macgyver-devel >= 26.12.2
 
 %description -n %{SPECNAME}-devel
 Headers and development files for smartmet-library-dynlib.
@@ -87,6 +87,12 @@ Headers and development files for smartmet-library-dynlib.
 %{_includedir}/smartmet/%{DIRNAME}
 
 %changelog
+* Wed Dec 02 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.2-1.fmi
+- Fixed a crash in the convergence, deformation and vorticity line detection for fields
+  varying only in y
+- Rossby wave breaking detection no longer returns NaN where the gradient is undefined
+- The detectors no longer write progress lines to stdout
+
 * Fri Oct 16 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.10.16-1.fmi
 - Fixed compiler warnings and clang-tidy findings (unused code, unreachable code, empty statements, member initialization, parameter passing, noexcept), no functional changes
 
