@@ -6,6 +6,8 @@
 #include <cmath>
 #include <csignal>
 #include <string>
+#include <sys/wait.h>
+#include <unistd.h>
 
 using namespace boost::unit_test;
 
@@ -57,16 +59,44 @@ Fmi::Matrix<double> uniform(int nx, int ny, double value)
   return m;
 }
 
+template <typename Function>
+int exitCodeInChild(Function&& function)
+{
+  fflush(nullptr);
+  const pid_t pid = fork();
+  if (pid < 0)
+    return -1;
+  if (pid == 0)
+  {
+    // Default signal handling instead of that of the test framework, which would report the
+    // crash and go on with the rest of the tests in the child
+    for (int sig : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGALRM})
+      signal(sig, SIG_DFL);
+    alarm(120);  // never hang the suite
+    try
+    {
+      function();
+    }
+    catch (...)
+    {
+      _exit(2);
+    }
+    _exit(0);
+  }
+  int status = 0;
+  if (waitpid(pid, &status, 0) != pid)
+    return -1;
+  if (WIFEXITED(status))
+    return WEXITSTATUS(status);
+  return 128 + (WIFSIGNALED(status) ? WTERMSIG(status) : 0);
+}
+
 // 25 km double grid spacing, suitable for a mid-latitude mesoscale grid.
 Fmi::Matrix<double> regularGridSpacing(int nx, int ny)
 {
   return uniform(nx, ny, 50000.0);
 }
 
-    // Default signal handling instead of that of the test framework, which would report the
-    // crash and go on with the rest of the tests in the child
-    for (int sig : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGALRM})
-      signal(sig, SIG_DFL);
 std::size_t totalPoints(const std::vector<Fmi::Dynlib::LineFeature>& lines)
 {
   std::size_t n = 0;
