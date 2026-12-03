@@ -11,7 +11,7 @@
 
 Summary: dynamic-meteorology feature detection for SmartMet
 Name: %{SPECNAME}
-Version: 26.12.2
+Version: 26.12.3
 Release: 1%{?dist}.fmi
 License: MIT
 Group: Development/Libraries
@@ -25,7 +25,7 @@ BuildRequires: gcc-gfortran
 BuildRequires: lapack-devel
 BuildRequires: make
 BuildRequires: rpm-build
-BuildRequires: smartmet-library-macgyver-devel >= 26.12.2
+BuildRequires: smartmet-library-macgyver-devel >= 26.12.3
 BuildRequires: smartmet-utils-devel >= 26.2.4
 
 Requires: blas
@@ -35,7 +35,7 @@ Requires: libgfortran
 #TestRequires: gcc-c++
 #TestRequires: gcc-gfortran
 #TestRequires: make
-#TestRequires: smartmet-library-macgyver-devel >= 26.12.2
+#TestRequires: smartmet-library-macgyver-devel >= 26.12.3
 
 Provides: %{SPECNAME}
 
@@ -77,7 +77,7 @@ Summary: development files for smartmet-library-dynlib
 Provides: %{SPECNAME}-devel
 Requires: %{SPECNAME} = %{version}-%{release}
 Requires: lapack-devel
-Requires: smartmet-library-macgyver-devel >= 26.12.2
+Requires: smartmet-library-macgyver-devel >= 26.12.3
 
 %description -n %{SPECNAME}-devel
 Headers and development files for smartmet-library-dynlib.
@@ -87,6 +87,9 @@ Headers and development files for smartmet-library-dynlib.
 %{_includedir}/smartmet/%{DIRNAME}
 
 %changelog
+* Thu Dec 3 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.3-1.fmi
+- Repackaged due to the ABI change of the date library in macgyver
+
 * Wed Dec 02 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.2-1.fmi
 - Fixed a crash in the convergence, deformation and vorticity line detection for fields
   varying only in y
